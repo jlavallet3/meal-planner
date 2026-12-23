@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import Settings
-from app.schemas import MealSuggestionOut, RecipeIn
+from app.schemas import MealSuggestionOut, PantryScanItem, RecipeIn
 
 RECIPE_SCHEMA_HINT = {
     "title": "string",
@@ -48,7 +48,11 @@ class FoundryError(RuntimeError):
 def foundry_status(settings: Settings) -> dict[str, Any]:
     return {
         "foundry_enabled": settings.ai_configured,
-        "ai_features": ["recipe_url_import", "budget_meal_suggestions"] if settings.ai_configured else [],
+        "ai_features": (
+            ["recipe_url_import", "budget_meal_suggestions", "pantry_photo_scan"]
+            if settings.ai_configured
+            else []
+        ),
     }
 
 
@@ -100,6 +104,33 @@ async def suggest_budget_meals(
     return [MealSuggestionOut.model_validate(item) for item in suggestions]
 
 
+async def scan_pantry_image(settings: Settings, image_bytes: bytes, content_type: str) -> list[PantryScanItem]:
+    _require_foundry(settings)
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise FoundryError("Pantry photos must be JPEG, PNG, or WebP.")
+    if len(image_bytes) > 5_000_000:
+        raise FoundryError("Pantry photos must be 5 MB or smaller.")
+    import base64
+
+    data_url = f"data:{content_type};base64,{base64.b64encode(image_bytes).decode('ascii')}"
+    payload = await _chat_json(
+        settings,
+        system=(
+            "Identify grocery or pantry items in the photo. Return JSON only: "
+            '{"items":[{"name":"string","quantity":1,"unit":"count","aisle":"Produce","confidence":0.8}],'
+            '"notes":"string"}. '
+            "Aisles must be one of Produce, Meat & Seafood, Dairy, Bakery, Pantry, Frozen, Spices, Other. "
+            "Estimate quantity and unit when the package makes that clear. Skip non-food objects."
+        ),
+        user=[
+            {"type": "text", "text": "List the pantry items visible in this photo."},
+            {"type": "image_url", "image_url": {"url": data_url}},
+        ],
+    )
+    items = payload.get("items", []) if isinstance(payload, dict) else payload
+    return [PantryScanItem.model_validate(item) for item in items]
+
+
 def local_budget_suggestions(
     recipes: list[Any],
     budget: float,
@@ -140,7 +171,7 @@ async def _fetch_public_page(url: str) -> str:
         return response.text
 
 
-async def _chat_json(settings: Settings, system: str, user: str) -> Any:
+async def _chat_json(settings: Settings, system: str, user: str | list[dict[str, Any]]) -> Any:
     endpoint = settings.foundry_endpoint.rstrip("/")
     url = (
         f"{endpoint}/openai/deployments/{settings.foundry_deployment}/chat/completions"

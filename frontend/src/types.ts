@@ -92,6 +92,32 @@ export interface MealSuggestions {
   suggestions: MealSuggestion[];
 }
 
+export interface PantryScanItem {
+  name: string;
+  quantity: number;
+  unit: string;
+  aisle: string;
+  confidence: number | null;
+}
+
+export interface PantryScan {
+  items: PantryScanItem[];
+  notes: string;
+}
+
+export interface RecipeDraft {
+  title: string;
+  description: string;
+  servings: number;
+  prep_minutes: number;
+  cook_minutes: number;
+  estimated_cost: number;
+  tags: string[];
+  allergens: string[];
+  source_url: string | null;
+  ingredients: Ingredient[];
+}
+
 export interface DietarySettings {
   nut_free_guest_mode: boolean;
   dairy_free: boolean;

@@ -6,13 +6,19 @@ import type {
   MealPlan,
   MealSuggestions,
   PantryItem,
+  PantryScan,
   Recipe,
+  RecipeDraft,
 } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (!(init?.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
   const response = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
     ...init,
+    headers,
   });
   if (!response.ok) {
     let detail = `${response.status} ${response.statusText}`;
@@ -37,8 +43,10 @@ export const api = {
     request<Household>("/api/household/settings", { method: "PATCH", body: JSON.stringify(payload) }),
   resetDemo: () => request<Household>("/api/demo/reset", { method: "POST" }),
   recipes: () => request<Recipe[]>("/api/recipes"),
-  createRecipe: (payload: Partial<Recipe> & { title: string; ingredients: Recipe["ingredients"] }) =>
+  createRecipe: (payload: RecipeDraft) =>
     request<Recipe>("/api/recipes", { method: "POST", body: JSON.stringify(payload) }),
+  updateRecipe: (id: number, payload: RecipeDraft) =>
+    request<Recipe>(`/api/recipes/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteRecipe: (id: number) => request<void>(`/api/recipes/${id}`, { method: "DELETE" }),
   pantry: () => request<PantryItem[]>("/api/pantry"),
   createPantry: (payload: Omit<PantryItem, "id">) =>
@@ -56,4 +64,9 @@ export const api = {
   importRecipe: (url: string) =>
     request<Recipe>("/api/ai/import-recipe", { method: "POST", body: JSON.stringify({ url }) }),
   suggestMeals: () => request<MealSuggestions>("/api/ai/suggest-meals", { method: "POST" }),
+  scanPantry: (photo: File) => {
+    const body = new FormData();
+    body.append("photo", photo);
+    return request<PantryScan>("/api/ai/scan-pantry", { method: "POST", body });
+  },
 };

@@ -15,6 +15,13 @@ def test_planner_works_with_ai_disabled(client):
     assert imported.status_code == 503
     assert "not configured" in imported.json()["detail"].lower()
 
+    scanned = client.post(
+        "/api/ai/scan-pantry",
+        files={"photo": ("pantry.jpg", b"fake-image", "image/jpeg")},
+    )
+    assert scanned.status_code == 503
+    assert "not configured" in scanned.json()["detail"].lower()
+
     suggestions = client.post("/api/ai/suggest-meals")
     assert suggestions.status_code == 200
     body = suggestions.json()

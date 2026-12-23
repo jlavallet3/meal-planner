@@ -134,3 +134,16 @@ class MealSuggestionsOut(BaseModel):
     source: str
     budget: float
     suggestions: list[MealSuggestionOut]
+
+
+class PantryScanItem(BaseModel):
+    name: str
+    quantity: float = 1.0
+    unit: str = "count"
+    aisle: str = "Other"
+    confidence: float | None = None
+
+
+class PantryScanOut(BaseModel):
+    items: list[PantryScanItem]
+    notes: str = ""

@@ -99,3 +99,62 @@ def test_recipe_and_pantry_crud(client):
     assert updated.json()["quantity"] == 4
     assert client.delete(f"/api/pantry/{item_id}").status_code == 204
     assert client.delete(f"/api/recipes/{recipe_id}").status_code == 204
+
+
+def test_recipe_update_keeps_multiple_ingredients_and_details(client):
+    created = client.post(
+        "/api/recipes",
+        json={
+            "title": "Herb rice bowl",
+            "description": "Weeknight bowl",
+            "servings": 3,
+            "prep_minutes": 12,
+            "cook_minutes": 18,
+            "estimated_cost": 9.25,
+            "tags": ["vegetarian"],
+            "allergens": [],
+            "ingredients": [
+                {"name": "rice", "quantity": 1, "unit": "cup", "aisle": "Pantry", "vegetarian": True},
+                {"name": "spinach", "quantity": 4, "unit": "oz", "aisle": "Produce", "vegetarian": True},
+            ],
+        },
+    )
+    assert created.status_code == 201
+    recipe_id = created.json()["id"]
+    updated = client.patch(
+        f"/api/recipes/{recipe_id}",
+        json={
+            "title": "Herb rice bowl",
+            "description": "Updated bowl",
+            "servings": 4,
+            "prep_minutes": 10,
+            "cook_minutes": 20,
+            "estimated_cost": 10.5,
+            "tags": ["vegetarian", "weeknight"],
+            "allergens": ["dairy"],
+            "ingredients": [
+                {"name": "rice", "quantity": 1.5, "unit": "cup", "aisle": "Pantry", "vegetarian": True},
+                {"name": "spinach", "quantity": 5, "unit": "oz", "aisle": "Produce", "vegetarian": True},
+                {"name": "feta", "quantity": 2, "unit": "oz", "aisle": "Dairy", "allergens": ["dairy"], "vegetarian": True},
+            ],
+        },
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["description"] == "Updated bowl"
+    assert body["estimated_cost"] == 10.5
+    assert body["prep_minutes"] == 10
+    assert len(body["ingredients"]) == 3
+    assert "dairy" in body["allergens"]
+
+
+def test_deleting_a_planned_recipe_clears_the_meal_slot(client):
+    recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
+    peanut_id = recipes["Peanut noodles"]["id"]
+    deleted = client.delete(f"/api/recipes/{peanut_id}")
+    assert deleted.status_code == 204
+    plan = client.get("/api/meal-plan").json()
+    wednesday = next(
+        slot for slot in plan["slots"] if slot["day_of_week"] == 2 and slot["meal_type"] == "dinner"
+    )
+    assert wednesday["recipe_id"] is None

@@ -73,7 +73,37 @@ def create_recipe(db: Session, household_id: int, payload: RecipeIn) -> Recipe:
     return get_recipe(db, household_id, recipe.id)  # type: ignore[return-value]
 
 
+def update_recipe(db: Session, recipe: Recipe, payload: RecipeIn) -> Recipe:
+    recipe.title = payload.title
+    recipe.description = payload.description
+    recipe.servings = payload.servings
+    recipe.prep_minutes = payload.prep_minutes
+    recipe.cook_minutes = payload.cook_minutes
+    recipe.estimated_cost = payload.estimated_cost
+    recipe.tags = payload.tags
+    recipe.allergens = payload.allergens
+    recipe.source_url = payload.source_url
+    recipe.ingredients.clear()
+    db.flush()
+    recipe.ingredients = [
+        RecipeIngredient(
+            name=item.name,
+            quantity=item.quantity,
+            unit=item.unit,
+            aisle=item.aisle,
+            allergens=item.allergens,
+            vegetarian=item.vegetarian,
+        )
+        for item in payload.ingredients
+    ]
+    db.commit()
+    return get_recipe(db, recipe.household_id, recipe.id)  # type: ignore[return-value]
+
+
 def delete_recipe(db: Session, recipe: Recipe) -> None:
+    slots = list(db.scalars(select(MealSlot).where(MealSlot.recipe_id == recipe.id)))
+    for slot in slots:
+        slot.recipe_id = None
     db.delete(recipe)
     db.commit()
 

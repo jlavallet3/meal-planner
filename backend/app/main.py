@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from app.foundry import (
     foundry_status,
     import_recipe_from_url,
     local_budget_suggestions,
+    scan_pantry_image,
     suggest_budget_meals,
 )
 from app.grocery import build_grocery_list
@@ -33,6 +34,7 @@ from app.repositories import (
     monday_of,
     update_dietary_settings,
     update_pantry_item,
+    update_recipe,
 )
 from app.schemas import (
     DietarySettings,
@@ -45,6 +47,7 @@ from app.schemas import (
     MealSuggestionsOut,
     PantryItemIn,
     PantryItemOut,
+    PantryScanOut,
     RecipeImportIn,
     RecipeIn,
     RecipeOut,
@@ -163,6 +166,20 @@ def recipes_create(
 ) -> RecipeOut:
     recipe = create_recipe(db, household.id, payload)
     return recipe_out(recipe, household)
+
+
+@app.patch("/api/recipes/{recipe_id}", response_model=RecipeOut)
+def recipes_update(
+    recipe_id: int,
+    payload: RecipeIn,
+    db: Session = Depends(get_db),
+    household: Household = Depends(current_household),
+) -> RecipeOut:
+    recipe = get_recipe(db, household.id, recipe_id)
+    if recipe is None:
+        raise HTTPException(status_code=404, detail="Recipe not found.")
+    updated = update_recipe(db, recipe, payload)
+    return recipe_out(updated, household)
 
 
 @app.get("/api/recipes/{recipe_id}", response_model=RecipeOut)
@@ -337,3 +354,19 @@ async def ai_suggest_meals(
     except FoundryError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return MealSuggestionsOut(source="foundry", budget=household.weekly_budget, suggestions=suggestions)
+
+
+@app.post("/api/ai/scan-pantry", response_model=PantryScanOut)
+async def ai_scan_pantry(photo: UploadFile = File(...)) -> PantryScanOut:
+    try:
+        image_bytes = await photo.read()
+        items = await scan_pantry_image(
+            get_settings(),
+            image_bytes,
+            photo.content_type or "application/octet-stream",
+        )
+    except FoundryDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except FoundryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PantryScanOut(items=items, notes="Review the detected items before adding them to the pantry.")

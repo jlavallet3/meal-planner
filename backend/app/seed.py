@@ -65,7 +65,7 @@ DEMO_RECIPES = [
     },
     {
         "title": "Peanut noodles",
-        "description": "Guest-night noodles with peanut sauce. Hidden when nut-free guest mode is on.",
+        "description": "Guest-night noodles with peanut sauce. Grayed out when nut-free guest mode is on.",
         "servings": 4,
         "prep_minutes": 10,
         "cook_minutes": 15,

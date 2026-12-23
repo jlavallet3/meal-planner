@@ -4,11 +4,14 @@ import type {
   FeatureFlags,
   GroceryList,
   Household,
+  Ingredient,
   MealPlan,
   MealSuggestions,
   MealType,
   PantryItem,
+  PantryScanItem,
   Recipe,
+  RecipeDraft,
 } from "./types";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -17,6 +20,41 @@ const TABS = ["Week", "Recipes", "Pantry", "Grocery", "Kitchen AI"] as const;
 type Tab = (typeof TABS)[number];
 
 const AISLES = ["Produce", "Meat & Seafood", "Dairy", "Bakery", "Pantry", "Frozen", "Spices", "Other"];
+const ALLERGENS = ["nuts", "dairy", "gluten", "fish"];
+
+function emptyIngredient(): Ingredient {
+  return { name: "", quantity: 1, unit: "count", aisle: "Produce", allergens: [], vegetarian: true };
+}
+
+function emptyDraft(): RecipeDraft {
+  return {
+    title: "",
+    description: "",
+    servings: 4,
+    prep_minutes: 15,
+    cook_minutes: 20,
+    estimated_cost: 8,
+    tags: [],
+    allergens: [],
+    source_url: null,
+    ingredients: [emptyIngredient()],
+  };
+}
+
+function draftFromRecipe(recipe: Recipe): RecipeDraft {
+  return {
+    title: recipe.title,
+    description: recipe.description,
+    servings: recipe.servings,
+    prep_minutes: recipe.prep_minutes,
+    cook_minutes: recipe.cook_minutes,
+    estimated_cost: recipe.estimated_cost,
+    tags: [...recipe.tags],
+    allergens: [...recipe.allergens],
+    source_url: recipe.source_url,
+    ingredients: recipe.ingredients.map((item) => ({ ...item })),
+  };
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("Week");
@@ -30,6 +68,10 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [importUrl, setImportUrl] = useState("");
+  const [printPacket, setPrintPacket] = useState(false);
+  const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(
+    null,
+  );
 
   async function refresh() {
     const [nextHousehold, nextFeatures, nextRecipes, nextPantry, nextPlan, nextGrocery] = await Promise.all([
@@ -86,6 +128,14 @@ export default function App() {
     });
   }
 
+  function printView(packet = false) {
+    setPrintPacket(packet);
+    window.setTimeout(() => {
+      window.print();
+      setPrintPacket(false);
+    }, 50);
+  }
+
   if (!household || !plan || !grocery || !features) {
     return (
       <main className="shell">
@@ -94,8 +144,14 @@ export default function App() {
     );
   }
 
+  const showWeek = printPacket || tab === "Week";
+  const showRecipes = printPacket || tab === "Recipes";
+  const showPantry = printPacket || tab === "Pantry";
+  const showGrocery = printPacket || tab === "Grocery";
+  const showAi = !printPacket && tab === "Kitchen AI";
+
   return (
-    <div className="app">
+    <div className={printPacket ? "app print-packet" : "app"}>
       <header className="topbar">
         <div>
           <p className="kicker">Showcase App 1 · lavallet.net</p>
@@ -105,20 +161,26 @@ export default function App() {
             every screen without an account.
           </p>
         </div>
-        <div className="top-actions">
+        <div className="top-actions no-print">
           <span className="chip chip-demo">Demo Mode</span>
+          <button className="btn" onClick={() => printView(false)}>
+            Print this view
+          </button>
+          <button className="btn" onClick={() => printView(true)}>
+            Print kitchen packet
+          </button>
           <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
             Reset demo kitchen
           </button>
         </div>
       </header>
 
-      <section className="panel demo-banner">
+      <section className="panel demo-banner no-print">
         <strong>Sample kitchen.</strong> Preferences, pantry counts, and a saved week live in the demo
         household. Reset restores the seeded data. Sign-in and family roles are a later slice.
       </section>
 
-      {error ? <p className="error">{error}</p> : null}
+      {error ? <p className="error no-print">{error}</p> : null}
 
       <section className="panel toggles">
         <div>
@@ -169,7 +231,7 @@ export default function App() {
         </label>
       </section>
 
-      <nav className="tabs" aria-label="Planner sections">
+      <nav className="tabs no-print" aria-label="Planner sections">
         {TABS.map((item) => (
           <button key={item} className={item === tab ? "tab is-active" : "tab"} onClick={() => setTab(item)}>
             {item}
@@ -177,14 +239,14 @@ export default function App() {
         ))}
       </nav>
 
-      {tab === "Week" ? (
-        <section className="panel">
+      {showWeek ? (
+        <section className="panel print-section">
           <div className="section-head">
             <div>
               <p className="kicker">Week of {plan.week_start}</p>
               <h2>Saved meal plan</h2>
             </div>
-            <p className="muted">Meals that conflict with a toggle stay visible and drop out of the grocery list.</p>
+            <p className="muted">Meals that conflict with a toggle are grayed out and drop out of the grocery list.</p>
           </div>
           <div className="week-grid">
             {DAYS.map((day, dayIndex) => (
@@ -192,11 +254,13 @@ export default function App() {
                 <h3>{day}</h3>
                 {MEALS.map((meal) => {
                   const slot = slotsByDay.get(`${dayIndex}-${meal}`);
+                  const unavailable = Boolean(slot?.conflicts.length);
                   return (
-                    <label key={meal} className={slot?.conflicts.length ? "slot conflict" : "slot"}>
+                    <label key={meal} className={unavailable ? "slot unavailable" : "slot"}>
                       <span>{meal}</span>
                       <select
                         value={slot?.recipe_id ?? ""}
+                        disabled={busy}
                         onChange={(event) =>
                           run(async () => {
                             const value = event.target.value;
@@ -205,13 +269,16 @@ export default function App() {
                         }
                       >
                         <option value="">Open</option>
-                        {recipes.map((recipe) => (
-                          <option key={recipe.id} value={recipe.id}>
-                            {recipe.title}
-                          </option>
-                        ))}
+                        {recipes.map((recipe) => {
+                          const blocked = recipe.conflicts.length > 0 && recipe.id !== slot?.recipe_id;
+                          return (
+                            <option key={recipe.id} value={recipe.id} disabled={blocked}>
+                              {blocked ? `${recipe.title} (unavailable)` : recipe.title}
+                            </option>
+                          );
+                        })}
                       </select>
-                      {slot?.conflicts.length ? <em>{slot.conflicts.join(", ")}</em> : null}
+                      {unavailable ? <em>{slot?.conflicts.join(", ")}</em> : null}
                     </label>
                   );
                 })}
@@ -221,27 +288,58 @@ export default function App() {
         </section>
       ) : null}
 
-      {tab === "Recipes" ? (
+      {showRecipes ? (
         <RecipesPanel
           recipes={recipes}
           busy={busy}
-          onCreate={(payload) => run(async () => { await api.createRecipe(payload); })}
-          onDelete={(id) => run(async () => { await api.deleteRecipe(id); })}
+          onSave={(id, payload) =>
+            run(async () => {
+              if (id) await api.updateRecipe(id, payload);
+              else await api.createRecipe(payload);
+            })
+          }
+          onDelete={(recipe) =>
+            setConfirm({
+              title: `Remove ${recipe.title}?`,
+              body: "This deletes the recipe and clears it from any meal slot that uses it.",
+              action: async () => {
+                await api.deleteRecipe(recipe.id);
+              },
+            })
+          }
         />
       ) : null}
 
-      {tab === "Pantry" ? (
+      {showPantry ? (
         <PantryPanel
           items={pantry}
           busy={busy}
+          foundryEnabled={features.foundry_enabled}
           onCreate={(payload) => run(async () => { await api.createPantry(payload); })}
+          onCreateMany={(payloads) =>
+            run(async () => {
+              for (const payload of payloads) {
+                await api.createPantry(payload);
+              }
+            })
+          }
           onUpdate={(id, payload) => run(async () => { await api.updatePantry(id, payload); })}
-          onDelete={(id) => run(async () => { await api.deletePantry(id); })}
+          onDelete={(item) =>
+            setConfirm({
+              title: `Remove ${item.name}?`,
+              body: "This removes the item from the pantry. Grocery quantities may go up.",
+              action: async () => {
+                await api.deletePantry(item.id);
+              },
+            })
+          }
+          onScan={async (photo) => api.scanPantry(photo)}
+          onError={(message) => setError(message)}
         />
       ) : null}
 
-      {tab === "Grocery" ? (
-        <section className="panel">
+      {showGrocery ? (
+        <section className="panel print-section">
           <div className="section-head">
             <div>
               <p className="kicker">Aisle grouped</p>
@@ -273,7 +371,7 @@ export default function App() {
         </section>
       ) : null}
 
-      {tab === "Kitchen AI" ? (
+      {showAi ? (
         <section className="panel">
           <div className="section-head">
             <div>
@@ -285,9 +383,9 @@ export default function App() {
             </span>
           </div>
           <p className="muted">
-            The core planner does not need Foundry. Recipe URL import stays unavailable until the API
-            has Foundry credentials. Budget suggestions fall back to the lowest-cost catalog recipes
-            that match the current toggles.
+            The core planner does not need Foundry. Recipe URL import and pantry photo scan stay
+            unavailable until the API has Foundry credentials. Budget suggestions fall back to the
+            lowest-cost catalog recipes that match the current toggles.
           </p>
           <form
             className="stack"
@@ -341,6 +439,32 @@ export default function App() {
           ) : null}
         </section>
       ) : null}
+
+      {confirm ? (
+        <div className="modal-backdrop no-print" role="presentation">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+            <h2 id="confirm-title">{confirm.title}</h2>
+            <p>{confirm.body}</p>
+            <div className="top-actions">
+              <button className="btn" onClick={() => setConfirm(null)}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-solid"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await confirm.action();
+                    setConfirm(null);
+                  })
+                }
+              >
+                Confirm removal
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -348,67 +472,246 @@ export default function App() {
 function RecipesPanel({
   recipes,
   busy,
-  onCreate,
+  onSave,
   onDelete,
 }: {
   recipes: Recipe[];
   busy: boolean;
-  onCreate: (payload: { title: string; description: string; estimated_cost: number; ingredients: Recipe["ingredients"] }) => void;
-  onDelete: (id: number) => void;
+  onSave: (id: number | null, payload: RecipeDraft) => void;
+  onDelete: (recipe: Recipe) => void;
 }) {
-  const [title, setTitle] = useState("");
-  const [ingredient, setIngredient] = useState("");
-  const [aisle, setAisle] = useState("Produce");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<RecipeDraft>(emptyDraft());
+  const [open, setOpen] = useState(false);
+
+  function startCreate() {
+    setEditingId(null);
+    setDraft(emptyDraft());
+    setOpen(true);
+  }
+
+  function startEdit(recipe: Recipe) {
+    setEditingId(recipe.id);
+    setDraft(draftFromRecipe(recipe));
+    setOpen(true);
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onCreate({
-      title,
-      description: "",
-      estimated_cost: 8,
-      ingredients: [{ name: ingredient, quantity: 1, unit: "count", aisle, allergens: [], vegetarian: true }],
+    const ingredients = draft.ingredients.filter((item) => item.name.trim());
+    if (!ingredients.length) return;
+    onSave(editingId, {
+      ...draft,
+      tags: draft.tags,
+      ingredients,
     });
-    setTitle("");
-    setIngredient("");
+    setOpen(false);
+    setDraft(emptyDraft());
+    setEditingId(null);
+  }
+
+  function toggleListValue(key: "tags" | "allergens", value: string) {
+    setDraft((current) => ({
+      ...current,
+      [key]: current[key].includes(value)
+        ? current[key].filter((item) => item !== value)
+        : [...current[key], value],
+    }));
+  }
+
+  function updateIngredient(index: number, patch: Partial<Ingredient>) {
+    setDraft((current) => ({
+      ...current,
+      ingredients: current.ingredients.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, ...patch } : item,
+      ),
+    }));
   }
 
   return (
-    <section className="panel">
+    <section className="panel print-section">
       <div className="section-head">
         <div>
           <p className="kicker">Catalog</p>
           <h2>Recipes</h2>
         </div>
-      </div>
-      <form className="inline-form" onSubmit={submit}>
-        <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Recipe title" required />
-        <input
-          value={ingredient}
-          onChange={(event) => setIngredient(event.target.value)}
-          placeholder="Main ingredient"
-          required
-        />
-        <select value={aisle} onChange={(event) => setAisle(event.target.value)}>
-          {AISLES.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
-        </select>
-        <button className="btn btn-solid" disabled={busy}>
+        <button className="btn btn-solid no-print" onClick={startCreate}>
           Add recipe
         </button>
-      </form>
+      </div>
+
+      {open ? (
+        <form className="recipe-form no-print" onSubmit={submit}>
+          <h3>{editingId ? "Edit recipe" : "New recipe"}</h3>
+          <div className="form-grid">
+            <label>
+              Title
+              <input
+                value={draft.title}
+                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                required
+              />
+            </label>
+            <label>
+              Price
+              <input
+                type="number"
+                min={0}
+                step={0.25}
+                value={draft.estimated_cost}
+                onChange={(event) => setDraft({ ...draft, estimated_cost: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Prep minutes
+              <input
+                type="number"
+                min={0}
+                value={draft.prep_minutes}
+                onChange={(event) => setDraft({ ...draft, prep_minutes: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Cook minutes
+              <input
+                type="number"
+                min={0}
+                value={draft.cook_minutes}
+                onChange={(event) => setDraft({ ...draft, cook_minutes: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Servings
+              <input
+                type="number"
+                min={1}
+                value={draft.servings}
+                onChange={(event) => setDraft({ ...draft, servings: Number(event.target.value) })}
+              />
+            </label>
+          </div>
+          <label>
+            Description
+            <textarea
+              value={draft.description}
+              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+              rows={3}
+            />
+          </label>
+          <div className="chips">
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={draft.tags.includes("vegetarian")}
+                onChange={() => toggleListValue("tags", "vegetarian")}
+              />
+              Vegetarian
+            </label>
+            {ALLERGENS.map((allergen) => (
+              <label key={allergen} className="toggle">
+                <input
+                  type="checkbox"
+                  checked={draft.allergens.includes(allergen)}
+                  onChange={() => toggleListValue("allergens", allergen)}
+                />
+                Contains {allergen}
+              </label>
+            ))}
+          </div>
+          <div className="ingredient-editor">
+            <div className="section-head">
+              <h3>Ingredients</h3>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setDraft({ ...draft, ingredients: [...draft.ingredients, emptyIngredient()] })}
+              >
+                Add ingredient
+              </button>
+            </div>
+            {draft.ingredients.map((item, index) => (
+              <div key={index} className="ingredient-row">
+                <input
+                  value={item.name}
+                  placeholder="Ingredient"
+                  onChange={(event) => updateIngredient(index, { name: event.target.value })}
+                  required={index === 0}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step={0.25}
+                  value={item.quantity}
+                  onChange={(event) => updateIngredient(index, { quantity: Number(event.target.value) })}
+                />
+                <input
+                  value={item.unit}
+                  onChange={(event) => updateIngredient(index, { unit: event.target.value })}
+                />
+                <select
+                  value={item.aisle}
+                  onChange={(event) => updateIngredient(index, { aisle: event.target.value })}
+                >
+                  {AISLES.map((aisle) => (
+                    <option key={aisle}>{aisle}</option>
+                  ))}
+                </select>
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={item.vegetarian}
+                    onChange={(event) => updateIngredient(index, { vegetarian: event.target.checked })}
+                  />
+                  Veg
+                </label>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      ingredients: draft.ingredients.filter((_, itemIndex) => itemIndex !== index),
+                    })
+                  }
+                  disabled={draft.ingredients.length === 1}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="top-actions">
+            <button type="button" className="btn" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-solid" disabled={busy}>
+              {editingId ? "Save recipe" : "Create recipe"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
       <div className="recipe-grid">
         {recipes.map((recipe) => (
-          <article key={recipe.id} className={recipe.conflicts.length ? "recipe-card conflict" : "recipe-card"}>
+          <article
+            key={recipe.id}
+            className={recipe.conflicts.length ? "recipe-card unavailable" : "recipe-card"}
+          >
             <header>
               <h3>{recipe.title}</h3>
-              <button className="btn" onClick={() => onDelete(recipe.id)}>
-                Remove
-              </button>
+              <div className="top-actions no-print">
+                <button className="btn" onClick={() => startEdit(recipe)}>
+                  Edit
+                </button>
+                <button className="btn" onClick={() => onDelete(recipe)}>
+                  Remove
+                </button>
+              </div>
             </header>
             <p>{recipe.description || "Household recipe"}</p>
             <p className="muted">
-              ${recipe.estimated_cost.toFixed(2)} · {recipe.prep_minutes + recipe.cook_minutes} min
+              ${recipe.estimated_cost.toFixed(2)} · {recipe.servings} servings · prep {recipe.prep_minutes} min ·
+              cook {recipe.cook_minutes} min
             </p>
             <div className="chips">
               {recipe.tags.map((tag) => (
@@ -422,7 +725,7 @@ function RecipesPanel({
                 </span>
               ))}
             </div>
-            {recipe.conflicts.length ? <em>{recipe.conflicts.join(", ")}</em> : null}
+            {recipe.conflicts.length ? <em>Unavailable: {recipe.conflicts.join(", ")}</em> : null}
             <ul>
               {recipe.ingredients.map((item) => (
                 <li key={`${recipe.id}-${item.name}`}>
@@ -440,23 +743,60 @@ function RecipesPanel({
 function PantryPanel({
   items,
   busy,
+  foundryEnabled,
   onCreate,
+  onCreateMany,
   onUpdate,
   onDelete,
+  onScan,
+  onError,
 }: {
   items: PantryItem[];
   busy: boolean;
+  foundryEnabled: boolean;
   onCreate: (payload: Omit<PantryItem, "id">) => void;
+  onCreateMany: (payloads: Omit<PantryItem, "id">[]) => void;
   onUpdate: (id: number, payload: Omit<PantryItem, "id">) => void;
-  onDelete: (id: number) => void;
+  onDelete: (item: PantryItem) => void;
+  onScan: (photo: File) => Promise<{ items: PantryScanItem[]; notes: string }>;
+  onError: (message: string) => void;
 }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState("count");
   const [aisle, setAisle] = useState("Pantry");
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [detected, setDetected] = useState<PantryScanItem[]>([]);
+  const [scanNotes, setScanNotes] = useState("");
+  const [scanning, setScanning] = useState(false);
+
+  useEffect(() => {
+    if (!photo) {
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(photo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  async function scanPhoto() {
+    if (!photo) return;
+    setScanning(true);
+    try {
+      const result = await onScan(photo);
+      setDetected(result.items);
+      setScanNotes(result.notes);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not scan that photo.");
+    } finally {
+      setScanning(false);
+    }
+  }
 
   return (
-    <section className="panel">
+    <section className="panel print-section">
       <div className="section-head">
         <div>
           <p className="kicker">On hand</p>
@@ -465,7 +805,7 @@ function PantryPanel({
         <p className="muted">Grocery quantities drop when the pantry already covers a line.</p>
       </div>
       <form
-        className="inline-form"
+        className="inline-form no-print"
         onSubmit={(event) => {
           event.preventDefault();
           onCreate({ name, quantity, unit, aisle });
@@ -490,6 +830,63 @@ function PantryPanel({
           Add item
         </button>
       </form>
+
+      <div className="photo-scan no-print">
+        <div>
+          <p className="kicker">Pantry photo scan</p>
+          <p className="muted">
+            Take or upload a photo of pantry items. Foundry proposes names, quantities, and aisles.
+            You confirm before anything is added. This stays off until Foundry is configured.
+          </p>
+        </div>
+        <label className={foundryEnabled ? "btn" : "btn is-disabled"}>
+          Take or choose photo
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            disabled={!foundryEnabled}
+            onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
+          />
+        </label>
+        <button className="btn btn-solid" disabled={!foundryEnabled || !photo || scanning} onClick={scanPhoto}>
+          {scanning ? "Scanning…" : "Scan photo"}
+        </button>
+        {!foundryEnabled ? <span className="chip">AI off</span> : null}
+        {preview ? <img className="photo-preview" src={preview} alt="Pantry photo preview" /> : null}
+        {detected.length ? (
+          <div className="scan-results">
+            <p className="muted">{scanNotes}</p>
+            <ul>
+              {detected.map((item, index) => (
+                <li key={`${item.name}-${index}`}>
+                  {item.quantity} {item.unit} {item.name} · {item.aisle}
+                </li>
+              ))}
+            </ul>
+            <button
+              className="btn btn-solid"
+              disabled={busy}
+              onClick={() => {
+                onCreateMany(
+                  detected.map((item) => ({
+                    name: item.name,
+                    quantity: item.quantity,
+                    unit: item.unit,
+                    aisle: item.aisle,
+                  })),
+                );
+                setDetected([]);
+                setPhoto(null);
+              }}
+            >
+              Add detected items
+            </button>
+          </div>
+        ) : null}
+      </div>
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -497,7 +894,7 @@ function PantryPanel({
               <th>Item</th>
               <th>Qty</th>
               <th>Aisle</th>
-              <th></th>
+              <th className="no-print"></th>
             </tr>
           </thead>
           <tbody>
@@ -506,6 +903,7 @@ function PantryPanel({
                 <td>{item.name}</td>
                 <td>
                   <input
+                    className="no-print"
                     type="number"
                     min={0}
                     step={0.5}
@@ -513,12 +911,15 @@ function PantryPanel({
                     onChange={(event) =>
                       onUpdate(item.id, { ...item, quantity: Number(event.target.value) })
                     }
-                  />{" "}
-                  {item.unit}
+                  />
+                  <span className="print-only">
+                    {item.quantity} {item.unit}
+                  </span>
+                  <span className="no-print"> {item.unit}</span>
                 </td>
                 <td>{item.aisle}</td>
-                <td>
-                  <button className="btn" onClick={() => onDelete(item.id)}>
+                <td className="no-print">
+                  <button className="btn" onClick={() => onDelete(item)}>
                     Remove
                   </button>
                 </td>
