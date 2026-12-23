@@ -1,0 +1,332 @@
+from datetime import date
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.models import Household, MealPlan, MealSlot, PantryItem, Recipe, RecipeIngredient
+from app.repositories import MEAL_TYPES, monday_of
+
+DEMO_SLUG = "demo"
+FAMILY_SLUG = "family"
+
+
+def _ingredient(
+    name: str,
+    quantity: float,
+    unit: str,
+    aisle: str,
+    allergens: list[str] | None = None,
+    vegetarian: bool = True,
+) -> RecipeIngredient:
+    return RecipeIngredient(
+        name=name,
+        quantity=quantity,
+        unit=unit,
+        aisle=aisle,
+        allergens=allergens or [],
+        vegetarian=vegetarian,
+    )
+
+
+DEMO_RECIPES = [
+    {
+        "title": "Sheet-pan salmon",
+        "description": "Roasted salmon with potatoes and green beans.",
+        "servings": 4,
+        "prep_minutes": 15,
+        "cook_minutes": 25,
+        "estimated_cost": 16.5,
+        "tags": ["weeknight"],
+        "allergens": ["fish"],
+        "ingredients": [
+            ("salmon fillets", 4, "count", "Meat & Seafood", [], False),
+            ("baby potatoes", 1.5, "lb", "Produce", [], True),
+            ("green beans", 12, "oz", "Produce", [], True),
+            ("olive oil", 2, "tbsp", "Pantry", [], True),
+            ("lemon", 1, "count", "Produce", [], True),
+        ],
+    },
+    {
+        "title": "Weeknight turkey chili",
+        "description": "A mild chili that reheats well for lunches.",
+        "servings": 6,
+        "prep_minutes": 15,
+        "cook_minutes": 35,
+        "estimated_cost": 12.0,
+        "tags": ["batch"],
+        "allergens": [],
+        "ingredients": [
+            ("ground turkey", 1.5, "lb", "Meat & Seafood", [], False),
+            ("kidney beans", 2, "can", "Pantry", [], True),
+            ("diced tomatoes", 1, "can", "Pantry", [], True),
+            ("onion", 1, "count", "Produce", [], True),
+            ("chili powder", 2, "tbsp", "Spices", [], True),
+        ],
+    },
+    {
+        "title": "Peanut noodles",
+        "description": "Guest-night noodles with peanut sauce. Hidden when nut-free guest mode is on.",
+        "servings": 4,
+        "prep_minutes": 10,
+        "cook_minutes": 15,
+        "estimated_cost": 8.5,
+        "tags": ["vegetarian"],
+        "allergens": ["nuts", "gluten"],
+        "ingredients": [
+            ("wheat noodles", 12, "oz", "Pantry", ["gluten"], True),
+            ("peanut butter", 0.5, "cup", "Pantry", ["nuts"], True),
+            ("soy sauce", 3, "tbsp", "Pantry", ["gluten"], True),
+            ("scallions", 4, "count", "Produce", [], True),
+            ("lime", 1, "count", "Produce", [], True),
+        ],
+    },
+    {
+        "title": "Veggie tacos",
+        "description": "Black bean tacos with cabbage slaw.",
+        "servings": 4,
+        "prep_minutes": 15,
+        "cook_minutes": 15,
+        "estimated_cost": 9.0,
+        "tags": ["vegetarian"],
+        "allergens": ["gluten"],
+        "ingredients": [
+            ("corn tortillas", 8, "count", "Bakery", [], True),
+            ("black beans", 2, "can", "Pantry", [], True),
+            ("cabbage", 0.5, "head", "Produce", [], True),
+            ("avocado", 2, "count", "Produce", [], True),
+            ("lime", 2, "count", "Produce", [], True),
+        ],
+    },
+    {
+        "title": "Overnight oats",
+        "description": "Make-ahead breakfast jars.",
+        "servings": 4,
+        "prep_minutes": 10,
+        "cook_minutes": 0,
+        "estimated_cost": 5.0,
+        "tags": ["vegetarian", "breakfast"],
+        "allergens": ["dairy", "gluten"],
+        "ingredients": [
+            ("rolled oats", 2, "cup", "Pantry", ["gluten"], True),
+            ("milk", 2, "cup", "Dairy", ["dairy"], True),
+            ("Greek yogurt", 1, "cup", "Dairy", ["dairy"], True),
+            ("banana", 2, "count", "Produce", [], True),
+            ("honey", 2, "tbsp", "Pantry", [], True),
+        ],
+    },
+    {
+        "title": "Chicken stir fry",
+        "description": "Skillet chicken and vegetables over rice.",
+        "servings": 4,
+        "prep_minutes": 20,
+        "cook_minutes": 15,
+        "estimated_cost": 13.0,
+        "tags": ["weeknight"],
+        "allergens": ["gluten"],
+        "ingredients": [
+            ("chicken breast", 1.5, "lb", "Meat & Seafood", [], False),
+            ("broccoli", 1, "head", "Produce", [], True),
+            ("bell pepper", 2, "count", "Produce", [], True),
+            ("rice", 2, "cup", "Pantry", [], True),
+            ("soy sauce", 3, "tbsp", "Pantry", ["gluten"], True),
+        ],
+    },
+    {
+        "title": "Margherita pasta",
+        "description": "Tomato pasta with mozzarella.",
+        "servings": 4,
+        "prep_minutes": 10,
+        "cook_minutes": 20,
+        "estimated_cost": 10.0,
+        "tags": ["vegetarian"],
+        "allergens": ["dairy", "gluten"],
+        "ingredients": [
+            ("pasta", 12, "oz", "Pantry", ["gluten"], True),
+            ("crushed tomatoes", 1, "can", "Pantry", [], True),
+            ("mozzarella", 8, "oz", "Dairy", ["dairy"], True),
+            ("basil", 1, "bunch", "Produce", [], True),
+            ("olive oil", 2, "tbsp", "Pantry", [], True),
+        ],
+    },
+    {
+        "title": "Black bean soup",
+        "description": "Budget soup with pantry staples.",
+        "servings": 6,
+        "prep_minutes": 10,
+        "cook_minutes": 30,
+        "estimated_cost": 6.5,
+        "tags": ["vegetarian", "budget"],
+        "allergens": [],
+        "ingredients": [
+            ("black beans", 3, "can", "Pantry", [], True),
+            ("onion", 1, "count", "Produce", [], True),
+            ("carrot", 2, "count", "Produce", [], True),
+            ("vegetable broth", 4, "cup", "Pantry", [], True),
+            ("cumin", 1, "tbsp", "Spices", [], True),
+        ],
+    },
+    {
+        "title": "Banana pancakes",
+        "description": "Weekend breakfast.",
+        "servings": 4,
+        "prep_minutes": 10,
+        "cook_minutes": 15,
+        "estimated_cost": 4.5,
+        "tags": ["vegetarian", "breakfast"],
+        "allergens": ["dairy", "gluten"],
+        "ingredients": [
+            ("flour", 1.5, "cup", "Pantry", ["gluten"], True),
+            ("milk", 1.25, "cup", "Dairy", ["dairy"], True),
+            ("egg", 2, "count", "Dairy", [], True),
+            ("banana", 2, "count", "Produce", [], True),
+            ("butter", 2, "tbsp", "Dairy", ["dairy"], True),
+        ],
+    },
+    {
+        "title": "Tomato basil soup",
+        "description": "Simple lunch soup.",
+        "servings": 4,
+        "prep_minutes": 10,
+        "cook_minutes": 25,
+        "estimated_cost": 7.0,
+        "tags": ["vegetarian"],
+        "allergens": ["dairy"],
+        "ingredients": [
+            ("crushed tomatoes", 2, "can", "Pantry", [], True),
+            ("onion", 1, "count", "Produce", [], True),
+            ("vegetable broth", 2, "cup", "Pantry", [], True),
+            ("cream", 0.5, "cup", "Dairy", ["dairy"], True),
+            ("basil", 1, "bunch", "Produce", [], True),
+        ],
+    },
+]
+
+DEMO_PANTRY = [
+    ("olive oil", 1, "bottle", "Pantry"),
+    ("rice", 4, "cup", "Pantry"),
+    ("soy sauce", 1, "bottle", "Pantry"),
+    ("onion", 3, "count", "Produce"),
+    ("rolled oats", 1, "cup", "Pantry"),
+    ("cumin", 1, "jar", "Spices"),
+    ("chili powder", 1, "jar", "Spices"),
+]
+
+# Monday-Sunday dinners plus a few breakfasts/lunches. Wednesday dinner is peanut noodles.
+DEMO_WEEK = {
+    (0, "breakfast"): "Overnight oats",
+    (0, "dinner"): "Sheet-pan salmon",
+    (1, "lunch"): "Tomato basil soup",
+    (1, "dinner"): "Weeknight turkey chili",
+    (2, "dinner"): "Peanut noodles",
+    (3, "dinner"): "Veggie tacos",
+    (4, "lunch"): "Black bean soup",
+    (4, "dinner"): "Chicken stir fry",
+    (5, "breakfast"): "Banana pancakes",
+    (5, "dinner"): "Margherita pasta",
+    (6, "dinner"): "Black bean soup",
+}
+
+
+def ensure_households(db: Session) -> None:
+    if get_household(db, DEMO_SLUG) is None:
+        db.add(
+            Household(
+                slug=DEMO_SLUG,
+                name="Demo kitchen",
+                weekly_budget=95.0,
+                nut_free_guest_mode=False,
+            )
+        )
+    if get_household(db, FAMILY_SLUG) is None:
+        db.add(Household(slug=FAMILY_SLUG, name="Family kitchen", weekly_budget=120.0))
+    db.commit()
+
+
+def get_household(db: Session, slug: str) -> Household | None:
+    return db.scalar(select(Household).where(Household.slug == slug))
+
+
+def seed_demo_kitchen(db: Session, week_start: date | None = None) -> Household:
+    ensure_households(db)
+    household = get_household(db, DEMO_SLUG)
+    assert household is not None
+    _clear_household_planner(db, household)
+    household.name = "Demo kitchen"
+    household.weekly_budget = 95.0
+    household.nut_free_guest_mode = False
+    household.dairy_free = False
+    household.vegetarian = False
+    household.gluten_free = False
+
+    recipes_by_title: dict[str, Recipe] = {}
+    for spec in DEMO_RECIPES:
+        recipe = Recipe(
+            household_id=household.id,
+            title=spec["title"],
+            description=spec["description"],
+            servings=spec["servings"],
+            prep_minutes=spec["prep_minutes"],
+            cook_minutes=spec["cook_minutes"],
+            estimated_cost=spec["estimated_cost"],
+            tags=spec["tags"],
+            allergens=spec["allergens"],
+        )
+        recipe.ingredients = [
+            _ingredient(name, quantity, unit, aisle, allergens, vegetarian)
+            for name, quantity, unit, aisle, allergens, vegetarian in spec["ingredients"]
+        ]
+        db.add(recipe)
+        recipes_by_title[recipe.title] = recipe
+
+    for name, quantity, unit, aisle in DEMO_PANTRY:
+        db.add(
+            PantryItem(
+                household_id=household.id,
+                name=name,
+                quantity=quantity,
+                unit=unit,
+                aisle=aisle,
+            )
+        )
+
+    db.flush()
+    plan = MealPlan(household_id=household.id, week_start=week_start or monday_of())
+    db.add(plan)
+    db.flush()
+    for day in range(7):
+        for meal_type in MEAL_TYPES:
+            title = DEMO_WEEK.get((day, meal_type))
+            recipe = recipes_by_title.get(title) if title else None
+            db.add(
+                MealSlot(
+                    meal_plan_id=plan.id,
+                    day_of_week=day,
+                    meal_type=meal_type,
+                    recipe_id=recipe.id if recipe else None,
+                )
+            )
+    db.commit()
+    db.refresh(household)
+    return household
+
+
+def bootstrap(db: Session) -> None:
+    ensure_households(db)
+    demo = get_household(db, DEMO_SLUG)
+    assert demo is not None
+    recipe_count = db.scalar(select(Recipe.id).where(Recipe.household_id == demo.id).limit(1))
+    if recipe_count is None:
+        seed_demo_kitchen(db)
+
+
+def _clear_household_planner(db: Session, household: Household) -> None:
+    plan_ids = list(db.scalars(select(MealPlan.id).where(MealPlan.household_id == household.id)))
+    if plan_ids:
+        db.execute(delete(MealSlot).where(MealSlot.meal_plan_id.in_(plan_ids)))
+        db.execute(delete(MealPlan).where(MealPlan.id.in_(plan_ids)))
+    recipe_ids = list(db.scalars(select(Recipe.id).where(Recipe.household_id == household.id)))
+    if recipe_ids:
+        db.execute(delete(RecipeIngredient).where(RecipeIngredient.recipe_id.in_(recipe_ids)))
+        db.execute(delete(Recipe).where(Recipe.id.in_(recipe_ids)))
+    db.execute(delete(PantryItem).where(PantryItem.household_id == household.id))
+    db.flush()

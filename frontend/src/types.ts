@@ -1,0 +1,101 @@
+export type MealType = "breakfast" | "lunch" | "dinner";
+
+export interface Ingredient {
+  id?: number;
+  name: string;
+  quantity: number;
+  unit: string;
+  aisle: string;
+  allergens: string[];
+  vegetarian: boolean;
+}
+
+export interface Recipe {
+  id: number;
+  title: string;
+  description: string;
+  servings: number;
+  prep_minutes: number;
+  cook_minutes: number;
+  estimated_cost: number;
+  tags: string[];
+  allergens: string[];
+  source_url: string | null;
+  ingredients: Ingredient[];
+  conflicts: string[];
+}
+
+export interface PantryItem {
+  id: number;
+  name: string;
+  quantity: number;
+  unit: string;
+  aisle: string;
+}
+
+export interface Household {
+  id: number;
+  slug: string;
+  name: string;
+  weekly_budget: number;
+  nut_free_guest_mode: boolean;
+  dairy_free: boolean;
+  vegetarian: boolean;
+  gluten_free: boolean;
+  demo_mode: boolean;
+}
+
+export interface MealSlot {
+  day_of_week: number;
+  meal_type: MealType;
+  recipe_id: number | null;
+  recipe_title: string | null;
+  conflicts: string[];
+}
+
+export interface MealPlan {
+  week_start: string;
+  slots: MealSlot[];
+}
+
+export interface GroceryItem {
+  name: string;
+  quantity: number;
+  unit: string;
+  aisle: string;
+  from_recipes: string[];
+}
+
+export interface GroceryList {
+  week_start: string;
+  aisles: { aisle: string; items: GroceryItem[] }[];
+  skipped_meals: string[];
+  omitted_ingredients: string[];
+}
+
+export interface FeatureFlags {
+  demo_mode_default: boolean;
+  foundry_enabled: boolean;
+  ai_features: string[];
+}
+
+export interface MealSuggestion {
+  title: string;
+  estimated_cost: number;
+  reason: string;
+  recipe_id: number | null;
+}
+
+export interface MealSuggestions {
+  source: string;
+  budget: number;
+  suggestions: MealSuggestion[];
+}
+
+export interface DietarySettings {
+  nut_free_guest_mode: boolean;
+  dairy_free: boolean;
+  vegetarian: boolean;
+  gluten_free: boolean;
+  weekly_budget: number;
+}
