@@ -4,6 +4,7 @@ import type {
   GroceryList,
   Household,
   MealPlan,
+  MealPlanHistory,
   MealSuggestions,
   PantryItem,
   PantryScan,
@@ -55,6 +56,7 @@ export const api = {
     request<PantryItem>(`/api/pantry/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deletePantry: (id: number) => request<void>(`/api/pantry/${id}`, { method: "DELETE" }),
   mealPlan: () => request<MealPlan>("/api/meal-plan"),
+  mealPlanHistory: () => request<MealPlanHistory>("/api/meal-plan/history"),
   assignSlot: (day_of_week: number, meal_type: string, recipe_id: number | null) =>
     request<MealPlan>("/api/meal-plan/slots", {
       method: "PUT",

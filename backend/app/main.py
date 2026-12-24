@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.allergens import recipe_conflicts
 from app.config import get_settings
 from app import database
-from app.database import Base, get_db
+from app.database import Base, ensure_schema, get_db
 from app.foundry import (
     FoundryDisabledError,
     FoundryError,
@@ -27,6 +27,7 @@ from app.repositories import (
     delete_pantry_item,
     delete_recipe,
     get_or_create_meal_plan,
+    list_meal_plan_history,
     get_pantry_item,
     get_recipe,
     list_pantry,
@@ -41,6 +42,7 @@ from app.schemas import (
     FeatureFlags,
     GroceryListOut,
     HouseholdOut,
+    MealPlanHistoryOut,
     MealPlanOut,
     MealSlotIn,
     MealSlotOut,
@@ -58,6 +60,7 @@ from app.seed import DEMO_SLUG, bootstrap, seed_demo_kitchen
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=database.engine)
+    ensure_schema()
     db = next(get_db())
     try:
         bootstrap(db)
@@ -262,6 +265,15 @@ def meal_plan_out(plan, household: Household) -> MealPlanOut:
             )
         )
     return MealPlanOut(week_start=plan.week_start, slots=slots)
+
+
+@app.get("/api/meal-plan/history", response_model=MealPlanHistoryOut)
+def meal_plan_history(
+    db: Session = Depends(get_db),
+    household: Household = Depends(current_household),
+) -> MealPlanHistoryOut:
+    weeks = [meal_plan_out(plan, household) for plan in list_meal_plan_history(db, household.id)]
+    return MealPlanHistoryOut(weeks=weeks)
 
 
 @app.get("/api/meal-plan", response_model=MealPlanOut)

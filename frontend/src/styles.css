@@ -157,6 +157,116 @@ select {
   padding: 0.4rem 0.75rem;
 }
 
+.budget {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.budget-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.icon-btn {
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+}
+
+.history {
+  margin-top: 1.2rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.history-card,
+.instructions {
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  padding: 0.75rem 0.85rem;
+  background: var(--paper-2);
+}
+
+.print-preview-bar {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 15;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+}
+
+.print-preview-mode {
+  background: white;
+  color: #17191e;
+}
+
+.print-preview-mode .panel,
+.print-preview-mode .day-card,
+.print-preview-mode .aisle-card,
+.print-preview-mode .recipe-card,
+.print-preview-mode .history-card,
+.print-preview-mode .instructions {
+  background: white;
+  color: #17191e;
+  box-shadow: none;
+}
+
+.print-preview-mode .no-print,
+.print-preview-mode .tabs,
+.print-preview-mode .demo-banner {
+  display: none !important;
+}
+
+.print-preview-mode .print-preview-bar {
+  display: flex !important;
+  background: #121722;
+  color: #e7edf5;
+}
+
+.print-preview-mode .print-preview-bar .muted,
+.print-preview-mode .print-preview-bar strong {
+  color: #e7edf5;
+}
+
+.print-preview-mode .muted,
+.print-preview-mode .lede,
+.print-preview-mode .kicker,
+.print-preview-mode .toggle,
+.print-preview-mode .budget,
+.print-preview-mode td,
+.print-preview-mode th,
+.print-preview-mode .slot span {
+  color: #3d4450;
+}
+
+.print-preview-mode .btn,
+.print-preview-mode input,
+.print-preview-mode select {
+  background: #f4f1ea;
+  color: #17191e;
+  border-color: rgba(23, 25, 30, 0.18);
+}
+
+.photo-scan .btn,
+.photo-scan .chip {
+  width: fit-content;
+  justify-self: start;
+}
+
 .budget input,
 .inline-form input,
 .inline-form select,
@@ -324,10 +434,18 @@ td {
   gap: 0.3rem;
 }
 
+.btn.is-disabled,
 .photo-scan label.btn.is-disabled {
   opacity: 0.5;
   cursor: not-allowed;
   pointer-events: none;
+}
+
+.photo-scan label.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
 }
 
 .photo-preview {
@@ -402,12 +520,26 @@ td {
   .tabs,
   .photo-scan,
   .recipe-form,
-  .modal-backdrop {
+  .modal-backdrop,
+  .print-preview-bar {
     display: none !important;
+  }
+
+  .print-preview-mode,
+  .print-preview-mode .panel,
+  .print-preview-mode .day-card,
+  .print-preview-mode .aisle-card,
+  .print-preview-mode .recipe-card {
+    background: white !important;
+    color: #17191e !important;
   }
 
   .print-only {
     display: inline;
+  }
+
+  .instructions {
+    display: block !important;
   }
 
   .panel,

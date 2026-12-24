@@ -55,9 +55,13 @@ def build_grocery_list(
                     "unit": ingredient.unit,
                     "aisle": ingredient.aisle,
                     "from_recipes": [],
+                    "needed": 0.0,
+                    "estimated_cost": 0.0,
                 },
             )
             line["quantity"] += ingredient.quantity
+            share = recipe.estimated_cost / max(len(recipe.ingredients), 1)
+            line["estimated_cost"] += share
             if recipe.title not in line["from_recipes"]:
                 line["from_recipes"].append(recipe.title)
 
@@ -66,6 +70,7 @@ def build_grocery_list(
         remaining = line["quantity"] - pantry_index.get((name_key, unit_key), 0.0)
         if remaining <= 0:
             continue
+        cost_ratio = remaining / line["quantity"] if line["quantity"] else 1
         grouped[aisle].append(
             GroceryLineOut(
                 name=line["name"],
@@ -73,6 +78,7 @@ def build_grocery_list(
                 unit=line["unit"],
                 aisle=aisle,
                 from_recipes=line["from_recipes"],
+                estimated_cost=round(line["estimated_cost"] * cost_ratio, 2),
             )
         )
 
@@ -84,9 +90,11 @@ def build_grocery_list(
     for aisle, items in sorted(grouped.items()):
         aisles.append(GroceryAisleOut(aisle=aisle, items=sorted(items, key=lambda item: item.name.lower())))
 
+    estimated_total = round(sum(item.estimated_cost for aisle in aisles for item in aisle.items), 2)
     return GroceryListOut(
         week_start=plan.week_start,
         aisles=aisles,
         skipped_meals=skipped_meals,
         omitted_ingredients=sorted(set(omitted_ingredients)),
+        estimated_total=estimated_total,
     )

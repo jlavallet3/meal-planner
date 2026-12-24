@@ -28,6 +28,7 @@ class RecipeIn(BaseModel):
     tags: list[str] = Field(default_factory=list)
     allergens: list[str] = Field(default_factory=list)
     source_url: str | None = None
+    instructions: str = ""
     ingredients: list[IngredientIn] = Field(default_factory=list)
 
 
@@ -87,6 +88,10 @@ class MealPlanOut(BaseModel):
     slots: list[MealSlotOut]
 
 
+class MealPlanHistoryOut(BaseModel):
+    weeks: list[MealPlanOut]
+
+
 class MealSlotIn(BaseModel):
     day_of_week: int = Field(ge=0, le=6)
     meal_type: str
@@ -99,6 +104,7 @@ class GroceryLineOut(BaseModel):
     unit: str
     aisle: str
     from_recipes: list[str]
+    estimated_cost: float = 0.0
 
 
 class GroceryAisleOut(BaseModel):
@@ -111,6 +117,7 @@ class GroceryListOut(BaseModel):
     aisles: list[GroceryAisleOut]
     skipped_meals: list[str]
     omitted_ingredients: list[str]
+    estimated_total: float = 0.0
 
 
 class FeatureFlags(BaseModel):

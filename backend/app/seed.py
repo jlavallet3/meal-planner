@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -212,6 +212,19 @@ DEMO_PANTRY = [
 ]
 
 # Monday-Sunday dinners plus a few breakfasts/lunches. Wednesday dinner is peanut noodles.
+RECIPE_INSTRUCTIONS = {
+    "Sheet-pan salmon": "Heat the oven to 425°F. Toss potatoes and green beans with olive oil, roast 10 minutes, add salmon and lemon, then roast until the fish flakes.",
+    "Weeknight turkey chili": "Brown the turkey with onion, add beans, tomatoes, and chili powder, then simmer 25 minutes. Serve or pack for lunches.",
+    "Peanut noodles": "Cook the noodles, whisk peanut butter with soy sauce and lime, toss with noodles, and finish with scallions.",
+    "Veggie tacos": "Warm the tortillas, heat the beans, shred the cabbage, and serve with avocado and lime.",
+    "Overnight oats": "Stir oats, milk, yogurt, banana, and honey into jars. Chill overnight and eat cold.",
+    "Chicken stir fry": "Cook the rice. Stir-fry chicken, then broccoli and pepper, add soy sauce, and serve over rice.",
+    "Margherita pasta": "Boil the pasta. Simmer tomatoes with olive oil, toss with pasta, mozzarella, and basil.",
+    "Black bean soup": "Simmer onion, carrot, beans, broth, and cumin for 25 minutes. Mash a few beans to thicken.",
+    "Banana pancakes": "Whisk flour, milk, and egg, fold in banana, and cook in butter until golden on both sides.",
+    "Tomato basil soup": "Simmer tomatoes, onion, and broth, blend until smooth, then stir in cream and basil.",
+}
+
 DEMO_WEEK = {
     (0, "breakfast"): "Overnight oats",
     (0, "dinner"): "Sheet-pan salmon",
@@ -225,6 +238,29 @@ DEMO_WEEK = {
     (5, "dinner"): "Margherita pasta",
     (6, "dinner"): "Black bean soup",
 }
+
+HISTORY_WEEKS = [
+    {
+        (0, "dinner"): "Veggie tacos",
+        (1, "dinner"): "Chicken stir fry",
+        (2, "dinner"): "Black bean soup",
+        (3, "dinner"): "Margherita pasta",
+        (4, "dinner"): "Weeknight turkey chili",
+        (5, "breakfast"): "Overnight oats",
+        (5, "dinner"): "Sheet-pan salmon",
+        (6, "dinner"): "Tomato basil soup",
+    },
+    {
+        (0, "dinner"): "Margherita pasta",
+        (1, "dinner"): "Veggie tacos",
+        (2, "dinner"): "Chicken stir fry",
+        (3, "dinner"): "Black bean soup",
+        (4, "dinner"): "Sheet-pan salmon",
+        (5, "breakfast"): "Banana pancakes",
+        (5, "dinner"): "Weeknight turkey chili",
+        (6, "lunch"): "Tomato basil soup",
+    },
+]
 
 
 def ensure_households(db: Session) -> None:
@@ -270,6 +306,7 @@ def seed_demo_kitchen(db: Session, week_start: date | None = None) -> Household:
             estimated_cost=spec["estimated_cost"],
             tags=spec["tags"],
             allergens=spec["allergens"],
+            instructions=RECIPE_INSTRUCTIONS.get(spec["title"], ""),
         )
         recipe.ingredients = [
             _ingredient(name, quantity, unit, aisle, allergens, vegetarian)
@@ -290,12 +327,34 @@ def seed_demo_kitchen(db: Session, week_start: date | None = None) -> Household:
         )
 
     db.flush()
-    plan = MealPlan(household_id=household.id, week_start=week_start or monday_of())
+    current_week = week_start or monday_of()
+    _add_week(db, household.id, current_week, DEMO_WEEK, recipes_by_title)
+    for index, history_week in enumerate(HISTORY_WEEKS, start=1):
+        _add_week(
+            db,
+            household.id,
+            current_week - timedelta(days=7 * index),
+            history_week,
+            recipes_by_title,
+        )
+    db.commit()
+    db.refresh(household)
+    return household
+
+
+def _add_week(
+    db: Session,
+    household_id: int,
+    week_start: date,
+    meals: dict,
+    recipes_by_title: dict[str, Recipe],
+) -> None:
+    plan = MealPlan(household_id=household_id, week_start=week_start)
     db.add(plan)
     db.flush()
     for day in range(7):
         for meal_type in MEAL_TYPES:
-            title = DEMO_WEEK.get((day, meal_type))
+            title = meals.get((day, meal_type))
             recipe = recipes_by_title.get(title) if title else None
             db.add(
                 MealSlot(
@@ -305,9 +364,6 @@ def seed_demo_kitchen(db: Session, week_start: date | None = None) -> Household:
                     recipe_id=recipe.id if recipe else None,
                 )
             )
-    db.commit()
-    db.refresh(household)
-    return household
 
 
 def bootstrap(db: Session) -> None:

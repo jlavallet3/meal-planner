@@ -21,6 +21,7 @@ export interface Recipe {
   tags: string[];
   allergens: string[];
   source_url: string | null;
+  instructions: string;
   ingredients: Ingredient[];
   conflicts: string[];
 }
@@ -58,12 +59,17 @@ export interface MealPlan {
   slots: MealSlot[];
 }
 
+export interface MealPlanHistory {
+  weeks: MealPlan[];
+}
+
 export interface GroceryItem {
   name: string;
   quantity: number;
   unit: string;
   aisle: string;
   from_recipes: string[];
+  estimated_cost: number;
 }
 
 export interface GroceryList {
@@ -71,6 +77,7 @@ export interface GroceryList {
   aisles: { aisle: string; items: GroceryItem[] }[];
   skipped_meals: string[];
   omitted_ingredients: string[];
+  estimated_total: number;
 }
 
 export interface FeatureFlags {
@@ -115,6 +122,7 @@ export interface RecipeDraft {
   tags: string[];
   allergens: string[];
   source_url: string | null;
+  instructions: string;
   ingredients: Ingredient[];
 }
 

@@ -148,6 +148,32 @@ def test_recipe_update_keeps_multiple_ingredients_and_details(client):
     assert "dairy" in body["allergens"]
 
 
+def test_recipes_include_preparation_instructions(client):
+    recipes = client.get("/api/recipes").json()
+    salmon = next(recipe for recipe in recipes if recipe["title"] == "Sheet-pan salmon")
+    assert "425" in salmon["instructions"]
+
+
+def test_meal_plan_history_lists_previous_weeks(client):
+    history = client.get("/api/meal-plan/history").json()
+    assert len(history["weeks"]) >= 2
+    current = client.get("/api/meal-plan").json()["week_start"]
+    assert all(week["week_start"] < current for week in history["weeks"])
+    dinners = [
+        slot
+        for slot in history["weeks"][0]["slots"]
+        if slot["meal_type"] == "dinner" and slot["recipe_title"]
+    ]
+    assert dinners
+
+
+def test_grocery_list_includes_approximate_item_costs(client):
+    grocery = client.get("/api/grocery-list").json()
+    assert grocery["estimated_total"] > 0
+    first_item = grocery["aisles"][0]["items"][0]
+    assert first_item["estimated_cost"] > 0
+
+
 def test_deleting_a_planned_recipe_clears_the_meal_slot(client):
     recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
     peanut_id = recipes["Peanut noodles"]["id"]

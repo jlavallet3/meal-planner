@@ -55,6 +55,7 @@ def create_recipe(db: Session, household_id: int, payload: RecipeIn) -> Recipe:
         tags=payload.tags,
         allergens=payload.allergens,
         source_url=payload.source_url,
+        instructions=payload.instructions,
     )
     recipe.ingredients = [
         RecipeIngredient(
@@ -83,6 +84,7 @@ def update_recipe(db: Session, recipe: Recipe, payload: RecipeIn) -> Recipe:
     recipe.tags = payload.tags
     recipe.allergens = payload.allergens
     recipe.source_url = payload.source_url
+    recipe.instructions = payload.instructions
     recipe.ingredients.clear()
     db.flush()
     recipe.ingredients = [
@@ -149,6 +151,17 @@ def update_dietary_settings(db: Session, household: Household, payload: DietaryS
     db.commit()
     db.refresh(household)
     return household
+
+
+def list_meal_plan_history(db: Session, household_id: int, before: date | None = None) -> list[MealPlan]:
+    cutoff = before or monday_of()
+    stmt = (
+        select(MealPlan)
+        .where(MealPlan.household_id == household_id, MealPlan.week_start < cutoff)
+        .options(selectinload(MealPlan.slots).selectinload(MealSlot.recipe).selectinload(Recipe.ingredients))
+        .order_by(MealPlan.week_start.desc())
+    )
+    return list(db.scalars(stmt))
 
 
 def get_or_create_meal_plan(db: Session, household_id: int, week_start: date | None = None) -> MealPlan:

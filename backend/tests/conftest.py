@@ -20,13 +20,14 @@ def client(tmp_path, monkeypatch):
 
     get_settings.cache_clear()
 
-    from app.database import Base, configure_engine
+    from app.database import Base, configure_engine, ensure_schema
     import app.database as database
     from app.main import app
     from app.seed import bootstrap
 
     configure_engine(f"sqlite:///{db_path}")
     Base.metadata.create_all(bind=database.engine)
+    ensure_schema()
     db = database.SessionLocal()
     try:
         bootstrap(db)

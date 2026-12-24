@@ -6,11 +6,11 @@ Tracked by [lavallet.net issue #6](https://github.com/jlavallet3/lavallet.net/is
 
 ## What this slice includes
 
-- Recipes with description, price, prep/cook time, dietary tags, and multiple ingredients
+- Recipes with description, price, prep/cook time, dietary tags, multiple ingredients, and preparation instructions
 - Confirmed recipe and pantry removal
-- A weekly meal plan, pantry counts, and a grocery list grouped by aisle
+- A weekly meal plan with earlier-week history, pantry counts, and a grocery list grouped by aisle
 - Dietary toggles, including nut-free guest mode, that gray out conflicting meals and change the grocery list
-- Print this view, or print a kitchen packet of the week, recipes, pantry, and grocery list
+- Print preview, then the printer dialog, for the current view or a kitchen packet
 - Demo Mode as the default: a pre-seeded sample kitchen in its own household row
 - Local SQLite persistence behind a data-access boundary that can later point at Azure SQL Database
 - Optional Microsoft Foundry hooks for structured recipe URL import, budget-friendly meal suggestions, and pantry photo scan
@@ -87,7 +87,7 @@ When Foundry is off:
 - Pantry photo scan returns HTTP 503
 - Budget suggestions fall back to the lowest-cost catalog recipes that match the current toggles
 
-When Foundry is configured, **Pantry → Take or choose photo** sends the image to Foundry. The API returns proposed items, and the UI adds them only after you confirm.
+When Foundry is configured, **Kitchen AI → Take / Upload Photo** sends the image to Foundry. The API returns proposed items, and the UI adds them only after you confirm. The Pantry tab has a camera button that opens the same flow. Grocery lines also show an approximate cost while Foundry is enabled.
 
 ## Data access and Azure SQL later
 

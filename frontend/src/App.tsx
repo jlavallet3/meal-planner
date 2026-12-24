@@ -6,6 +6,7 @@ import type {
   Household,
   Ingredient,
   MealPlan,
+  MealPlanHistory,
   MealSuggestions,
   MealType,
   PantryItem,
@@ -37,6 +38,7 @@ function emptyDraft(): RecipeDraft {
     tags: [],
     allergens: [],
     source_url: null,
+    instructions: "",
     ingredients: [emptyIngredient()],
   };
 }
@@ -52,8 +54,20 @@ function draftFromRecipe(recipe: Recipe): RecipeDraft {
     tags: [...recipe.tags],
     allergens: [...recipe.allergens],
     source_url: recipe.source_url,
+    instructions: recipe.instructions || "",
     ingredients: recipe.ingredients.map((item) => ({ ...item })),
   };
+}
+
+function CameraIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M9 4.5 7.8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.8L15 4.5H9Zm3 13.2A4.2 4.2 0 1 1 16.2 13.5 4.2 4.2 0 0 1 12 17.7Zm0-1.8A2.4 2.4 0 1 0 9.6 13.5 2.4 2.4 0 0 0 12 15.9Z"
+      />
+    </svg>
+  );
 }
 
 export default function App() {
@@ -63,30 +77,42 @@ export default function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [pantry, setPantry] = useState<PantryItem[]>([]);
   const [plan, setPlan] = useState<MealPlan | null>(null);
+  const [history, setHistory] = useState<MealPlanHistory | null>(null);
   const [grocery, setGrocery] = useState<GroceryList | null>(null);
   const [suggestions, setSuggestions] = useState<MealSuggestions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [importUrl, setImportUrl] = useState("");
   const [printPacket, setPrintPacket] = useState(false);
+  const [printPreview, setPrintPreview] = useState<"view" | "packet" | null>(null);
+  const [cameraHelp, setCameraHelp] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [detected, setDetected] = useState<PantryScanItem[]>([]);
+  const [scanNotes, setScanNotes] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [openInstructions, setOpenInstructions] = useState<Record<number, boolean>>({});
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(
     null,
   );
 
   async function refresh() {
-    const [nextHousehold, nextFeatures, nextRecipes, nextPantry, nextPlan, nextGrocery] = await Promise.all([
-      api.household(),
-      api.features(),
-      api.recipes(),
-      api.pantry(),
-      api.mealPlan(),
-      api.grocery(),
-    ]);
+    const [nextHousehold, nextFeatures, nextRecipes, nextPantry, nextPlan, nextHistory, nextGrocery] =
+      await Promise.all([
+        api.household(),
+        api.features(),
+        api.recipes(),
+        api.pantry(),
+        api.mealPlan(),
+        api.mealPlanHistory(),
+        api.grocery(),
+      ]);
     setHousehold(nextHousehold);
     setFeatures(nextFeatures);
     setRecipes(nextRecipes);
     setPantry(nextPantry);
     setPlan(nextPlan);
+    setHistory(nextHistory);
     setGrocery(nextGrocery);
   }
 
@@ -128,15 +154,42 @@ export default function App() {
     });
   }
 
-  function printView(packet = false) {
+  function openPrintPreview(packet = false) {
     setPrintPacket(packet);
-    window.setTimeout(() => {
-      window.print();
-      setPrintPacket(false);
-    }, 50);
+    setPrintPreview(packet ? "packet" : "view");
   }
 
-  if (!household || !plan || !grocery || !features) {
+  function closePrintPreview() {
+    setPrintPreview(null);
+    setPrintPacket(false);
+  }
+
+  useEffect(() => {
+    if (!photo) {
+      setPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(photo);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  async function scanPhoto() {
+    if (!photo) return;
+    setScanning(true);
+    setError(null);
+    try {
+      const result = await api.scanPantry(photo);
+      setDetected(result.items);
+      setScanNotes(result.notes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not scan that photo.");
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  if (!household || !plan || !grocery || !features || !history) {
     return (
       <main className="shell">
         <p className="muted">{error || "Opening the demo kitchen…"}</p>
@@ -151,7 +204,25 @@ export default function App() {
   const showAi = !printPacket && tab === "Kitchen AI";
 
   return (
-    <div className={printPacket ? "app print-packet" : "app"}>
+    <div className={printPreview ? "app print-preview-mode" : "app"}>
+      {printPreview ? (
+        <div className="print-preview-bar">
+          <div>
+            <strong>Print preview</strong>
+            <p className="muted">
+              Review the page below, then open the printer dialog. The browser preview uses this same layout.
+            </p>
+          </div>
+          <div className="top-actions">
+            <button className="btn" onClick={closePrintPreview}>
+              Close preview
+            </button>
+            <button className="btn btn-solid" onClick={() => window.print()}>
+              Open printer dialog
+            </button>
+          </div>
+        </div>
+      ) : null}
       <header className="topbar">
         <div>
           <p className="kicker">Showcase App 1 · lavallet.net</p>
@@ -163,10 +234,10 @@ export default function App() {
         </div>
         <div className="top-actions no-print">
           <span className="chip chip-demo">Demo Mode</span>
-          <button className="btn" onClick={() => printView(false)}>
+          <button className="btn" onClick={() => openPrintPreview(false)}>
             Print this view
           </button>
-          <button className="btn" onClick={() => printView(true)}>
+          <button className="btn" onClick={() => openPrintPreview(true)}>
             Print kitchen packet
           </button>
           <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
@@ -221,13 +292,16 @@ export default function App() {
         </label>
         <label className="budget">
           Weekly budget
-          <input
-            type="number"
-            min={20}
-            step={5}
-            value={household.weekly_budget}
-            onChange={(event) => toggleSetting("weekly_budget", Number(event.target.value))}
-          />
+          <span className="budget-field">
+            <span aria-hidden="true">$</span>
+            <input
+              type="number"
+              min={20}
+              step={5}
+              value={household.weekly_budget}
+              onChange={(event) => toggleSetting("weekly_budget", Number(event.target.value))}
+            />
+          </span>
         </label>
       </section>
 
@@ -285,6 +359,28 @@ export default function App() {
               </article>
             ))}
           </div>
+          <div className="history">
+            <p className="kicker">Earlier weeks</p>
+            <h3>Meal plan history</h3>
+            {history.weeks.length ? (
+              history.weeks.map((week) => (
+                <article key={week.week_start} className="history-card">
+                  <h4>Week of {week.week_start}</h4>
+                  <ul>
+                    {week.slots
+                      .filter((slot) => slot.recipe_title)
+                      .map((slot) => (
+                        <li key={`${week.week_start}-${slot.day_of_week}-${slot.meal_type}`}>
+                          {DAYS[slot.day_of_week]} {slot.meal_type}: {slot.recipe_title}
+                        </li>
+                      ))}
+                  </ul>
+                </article>
+              ))
+            ) : (
+              <p className="muted">No earlier weeks are saved yet.</p>
+            )}
+          </div>
         </section>
       ) : null}
 
@@ -292,6 +388,11 @@ export default function App() {
         <RecipesPanel
           recipes={recipes}
           busy={busy}
+          printMode={Boolean(printPreview)}
+          openInstructions={openInstructions}
+          onToggleInstructions={(id) =>
+            setOpenInstructions((current) => ({ ...current, [id]: !current[id] }))
+          }
           onSave={(id, payload) =>
             run(async () => {
               if (id) await api.updateRecipe(id, payload);
@@ -314,15 +415,7 @@ export default function App() {
         <PantryPanel
           items={pantry}
           busy={busy}
-          foundryEnabled={features.foundry_enabled}
           onCreate={(payload) => run(async () => { await api.createPantry(payload); })}
-          onCreateMany={(payloads) =>
-            run(async () => {
-              for (const payload of payloads) {
-                await api.createPantry(payload);
-              }
-            })
-          }
           onUpdate={(id, payload) => run(async () => { await api.updatePantry(id, payload); })}
           onDelete={(item) =>
             setConfirm({
@@ -333,8 +426,7 @@ export default function App() {
               },
             })
           }
-          onScan={async (photo) => api.scanPantry(photo)}
-          onError={(message) => setError(message)}
+          onCamera={() => setCameraHelp(true)}
         />
       ) : null}
 
@@ -345,7 +437,12 @@ export default function App() {
               <p className="kicker">Aisle grouped</p>
               <h2>Grocery list</h2>
             </div>
-            <p className="muted">Built from the saved week, minus pantry counts, after dietary toggles.</p>
+            <div>
+              <p className="muted">Built from the saved week, minus pantry counts, after dietary toggles.</p>
+              {features.foundry_enabled ? (
+                <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
+              ) : null}
+            </div>
           </div>
           {grocery.skipped_meals.length ? (
             <p className="notice">Skipped for current toggles: {grocery.skipped_meals.join("; ")}</p>
@@ -362,6 +459,9 @@ export default function App() {
                       </strong>{" "}
                       {item.name}
                       <span>{item.from_recipes.join(", ")}</span>
+                      {features.foundry_enabled ? (
+                        <span>Approximate cost: ${item.estimated_cost.toFixed(2)}</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -437,7 +537,101 @@ export default function App() {
               ))}
             </div>
           ) : null}
+
+          <div className="photo-scan" id="pantry-scan">
+            <p className="muted">
+              Take or upload a photo of pantry items. Foundry proposes names, quantities, and aisles.
+              You confirm before anything is added. This stays off until Foundry is configured.
+            </p>
+            <label className={features.foundry_enabled ? "btn" : "btn is-disabled"}>
+              <CameraIcon />
+              Take / Upload Photo
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                disabled={!features.foundry_enabled}
+                onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            <button
+              className="btn btn-solid"
+              disabled={!features.foundry_enabled || !photo || scanning}
+              onClick={scanPhoto}
+            >
+              {scanning ? "Scanning…" : "Scan photo"}
+            </button>
+            {!features.foundry_enabled ? <span className="chip">AI off</span> : null}
+            {photoPreview ? <img className="photo-preview" src={photoPreview} alt="Pantry photo preview" /> : null}
+            {detected.length ? (
+              <div className="scan-results">
+                <p className="muted">{scanNotes}</p>
+                <ul>
+                  {detected.map((item, index) => (
+                    <li key={`${item.name}-${index}`}>
+                      {item.quantity} {item.unit} {item.name} · {item.aisle}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  className="btn btn-solid"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      for (const item of detected) {
+                        await api.createPantry({
+                          name: item.name,
+                          quantity: item.quantity,
+                          unit: item.unit,
+                          aisle: item.aisle,
+                        });
+                      }
+                      setDetected([]);
+                      setPhoto(null);
+                    })
+                  }
+                >
+                  Add detected items
+                </button>
+              </div>
+            ) : null}
+          </div>
         </section>
+      ) : null}
+
+      {cameraHelp ? (
+        <div className="modal-backdrop no-print" role="presentation">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="camera-help-title">
+            <h2 id="camera-help-title">Take / Upload Photo</h2>
+            <p>
+              Use this to photograph pantry shelves or upload a picture. Foundry reads the photo and
+              proposes items, quantities, and aisles. You review the list before anything is added.
+            </p>
+            {features.foundry_enabled ? (
+              <p>Foundry is configured, so you can continue on the Kitchen AI tab.</p>
+            ) : (
+              <p>
+                This stays unavailable while Foundry is disabled. The planner does not send photos to a
+                model until Foundry endpoint, key, and deployment are configured.
+              </p>
+            )}
+            <div className="top-actions">
+              <button className="btn" onClick={() => setCameraHelp(false)}>
+                Close
+              </button>
+              <button
+                className="btn btn-solid"
+                onClick={() => {
+                  setCameraHelp(false);
+                  setTab("Kitchen AI");
+                }}
+              >
+                Open Kitchen AI
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {confirm ? (
@@ -472,11 +666,17 @@ export default function App() {
 function RecipesPanel({
   recipes,
   busy,
+  printMode,
+  openInstructions,
+  onToggleInstructions,
   onSave,
   onDelete,
 }: {
   recipes: Recipe[];
   busy: boolean;
+  printMode: boolean;
+  openInstructions: Record<number, boolean>;
+  onToggleInstructions: (id: number) => void;
   onSave: (id: number | null, payload: RecipeDraft) => void;
   onDelete: (recipe: Recipe) => void;
 }) {
@@ -596,6 +796,14 @@ function RecipesPanel({
               value={draft.description}
               onChange={(event) => setDraft({ ...draft, description: event.target.value })}
               rows={3}
+            />
+          </label>
+          <label>
+            Preparation instructions
+            <textarea
+              value={draft.instructions}
+              onChange={(event) => setDraft({ ...draft, instructions: event.target.value })}
+              rows={4}
             />
           </label>
           <div className="chips">
@@ -733,6 +941,18 @@ function RecipesPanel({
                 </li>
               ))}
             </ul>
+            <button
+              className="btn no-print"
+              onClick={() => onToggleInstructions(recipe.id)}
+            >
+              {openInstructions[recipe.id] ? "Hide preparation instructions" : "Preparation instructions"}
+            </button>
+            {printMode || openInstructions[recipe.id] ? (
+              <div className="instructions">
+                <strong>Preparation instructions</strong>
+                <p>{recipe.instructions || "No preparation instructions yet."}</p>
+              </div>
+            ) : null}
           </article>
         ))}
       </div>
@@ -743,57 +963,22 @@ function RecipesPanel({
 function PantryPanel({
   items,
   busy,
-  foundryEnabled,
   onCreate,
-  onCreateMany,
   onUpdate,
   onDelete,
-  onScan,
-  onError,
+  onCamera,
 }: {
   items: PantryItem[];
   busy: boolean;
-  foundryEnabled: boolean;
   onCreate: (payload: Omit<PantryItem, "id">) => void;
-  onCreateMany: (payloads: Omit<PantryItem, "id">[]) => void;
   onUpdate: (id: number, payload: Omit<PantryItem, "id">) => void;
   onDelete: (item: PantryItem) => void;
-  onScan: (photo: File) => Promise<{ items: PantryScanItem[]; notes: string }>;
-  onError: (message: string) => void;
+  onCamera: () => void;
 }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState("count");
   const [aisle, setAisle] = useState("Pantry");
-  const [photo, setPhoto] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [detected, setDetected] = useState<PantryScanItem[]>([]);
-  const [scanNotes, setScanNotes] = useState("");
-  const [scanning, setScanning] = useState(false);
-
-  useEffect(() => {
-    if (!photo) {
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(photo);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
-
-  async function scanPhoto() {
-    if (!photo) return;
-    setScanning(true);
-    try {
-      const result = await onScan(photo);
-      setDetected(result.items);
-      setScanNotes(result.notes);
-    } catch (err) {
-      onError(err instanceof Error ? err.message : "Could not scan that photo.");
-    } finally {
-      setScanning(false);
-    }
-  }
 
   return (
     <section className="panel print-section">
@@ -829,63 +1014,16 @@ function PantryPanel({
         <button className="btn btn-solid" disabled={busy}>
           Add item
         </button>
-      </form>
-
-      <div className="photo-scan no-print">
-        <div>
-          <p className="kicker">Pantry photo scan</p>
-          <p className="muted">
-            Take or upload a photo of pantry items. Foundry proposes names, quantities, and aisles.
-            You confirm before anything is added. This stays off until Foundry is configured.
-          </p>
-        </div>
-        <label className={foundryEnabled ? "btn" : "btn is-disabled"}>
-          Take or choose photo
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            disabled={!foundryEnabled}
-            onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
-          />
-        </label>
-        <button className="btn btn-solid" disabled={!foundryEnabled || !photo || scanning} onClick={scanPhoto}>
-          {scanning ? "Scanning…" : "Scan photo"}
+        <button
+          type="button"
+          className="btn icon-btn"
+          onClick={onCamera}
+          aria-label="Take or upload a pantry photo"
+          title="Take / Upload Photo"
+        >
+          <CameraIcon />
         </button>
-        {!foundryEnabled ? <span className="chip">AI off</span> : null}
-        {preview ? <img className="photo-preview" src={preview} alt="Pantry photo preview" /> : null}
-        {detected.length ? (
-          <div className="scan-results">
-            <p className="muted">{scanNotes}</p>
-            <ul>
-              {detected.map((item, index) => (
-                <li key={`${item.name}-${index}`}>
-                  {item.quantity} {item.unit} {item.name} · {item.aisle}
-                </li>
-              ))}
-            </ul>
-            <button
-              className="btn btn-solid"
-              disabled={busy}
-              onClick={() => {
-                onCreateMany(
-                  detected.map((item) => ({
-                    name: item.name,
-                    quantity: item.quantity,
-                    unit: item.unit,
-                    aisle: item.aisle,
-                  })),
-                );
-                setDetected([]);
-                setPhoto(null);
-              }}
-            >
-              Add detected items
-            </button>
-          </div>
-        ) : null}
-      </div>
+      </form>
 
       <div className="table-wrap">
         <table>
