@@ -59,16 +59,17 @@ function draftFromRecipe(recipe: Recipe): RecipeDraft {
   };
 }
 
-function CameraIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M9 4.5 7.8 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.8L15 4.5H9Zm3 13.2A4.2 4.2 0 1 1 16.2 13.5 4.2 4.2 0 0 1 12 17.7Zm0-1.8A2.4 2.4 0 1 0 9.6 13.5 2.4 2.4 0 0 0 12 15.9Z"
-      />
-    </svg>
-  );
+function FaIcon({ name }: { name: string }) {
+  return <i className={`fa-solid ${name}`} aria-hidden="true" />;
 }
+
+const TAB_ICONS: Record<Tab, string> = {
+  Week: "fa-calendar-week",
+  Recipes: "fa-book-open",
+  Pantry: "fa-box-open",
+  Grocery: "fa-cart-shopping",
+  "Kitchen AI": "fa-wand-magic-sparkles",
+};
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("Week");
@@ -92,6 +93,7 @@ export default function App() {
   const [scanNotes, setScanNotes] = useState("");
   const [scanning, setScanning] = useState(false);
   const [openInstructions, setOpenInstructions] = useState<Record<number, boolean>>({});
+  const [aiOn, setAiOn] = useState(false);
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(
     null,
   );
@@ -114,6 +116,7 @@ export default function App() {
     setPlan(nextPlan);
     setHistory(nextHistory);
     setGrocery(nextGrocery);
+    if (!nextFeatures.foundry_enabled) setAiOn(false);
   }
 
   useEffect(() => {
@@ -202,6 +205,7 @@ export default function App() {
   const showPantry = printPacket || tab === "Pantry";
   const showGrocery = printPacket || tab === "Grocery";
   const showAi = !printPacket && tab === "Kitchen AI";
+  const aiEnabled = features.foundry_enabled && aiOn;
 
   return (
     <div className={printPreview ? "app print-preview-mode" : "app"}>
@@ -234,11 +238,21 @@ export default function App() {
         </div>
         <div className="top-actions no-print">
           <span className="chip chip-demo">Demo Mode</span>
-          <button className="btn" onClick={() => openPrintPreview(false)}>
-            Print this view
+          <button
+            className="btn icon-btn"
+            onClick={() => openPrintPreview(false)}
+            aria-label="Print this view"
+            title="Print this view"
+          >
+            <FaIcon name="fa-print" />
           </button>
-          <button className="btn" onClick={() => openPrintPreview(true)}>
-            Print kitchen packet
+          <button
+            className="btn icon-btn"
+            onClick={() => openPrintPreview(true)}
+            aria-label="Print kitchen packet"
+            title="Print kitchen packet"
+          >
+            <FaIcon name="fa-copy" />
           </button>
           <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
             Reset demo kitchen
@@ -254,11 +268,11 @@ export default function App() {
       {error ? <p className="error no-print">{error}</p> : null}
 
       <section className="panel toggles">
-        <div>
+        <div className="constraints-heading">
           <p className="kicker">Dietary toggles</p>
           <h2>Household constraints</h2>
         </div>
-        <label className="toggle">
+        <label className="check">
           <input
             type="checkbox"
             checked={household.nut_free_guest_mode}
@@ -266,7 +280,7 @@ export default function App() {
           />
           Nut-free guest mode
         </label>
-        <label className="toggle">
+        <label className="check">
           <input
             type="checkbox"
             checked={household.dairy_free}
@@ -274,7 +288,7 @@ export default function App() {
           />
           Dairy-free
         </label>
-        <label className="toggle">
+        <label className="check">
           <input
             type="checkbox"
             checked={household.vegetarian}
@@ -282,7 +296,7 @@ export default function App() {
           />
           Vegetarian
         </label>
-        <label className="toggle">
+        <label className="check">
           <input
             type="checkbox"
             checked={household.gluten_free}
@@ -308,6 +322,7 @@ export default function App() {
       <nav className="tabs no-print" aria-label="Planner sections">
         {TABS.map((item) => (
           <button key={item} className={item === tab ? "tab is-active" : "tab"} onClick={() => setTab(item)}>
+            <FaIcon name={TAB_ICONS[item]} />
             {item}
           </button>
         ))}
@@ -439,7 +454,7 @@ export default function App() {
             </div>
             <div>
               <p className="muted">Built from the saved week, minus pantry counts, after dietary toggles.</p>
-              {features.foundry_enabled ? (
+              {aiEnabled ? (
                 <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
               ) : null}
             </div>
@@ -459,7 +474,7 @@ export default function App() {
                       </strong>{" "}
                       {item.name}
                       <span>{item.from_recipes.join(", ")}</span>
-                      {features.foundry_enabled ? (
+                      {aiEnabled ? (
                         <span>Approximate cost: ${item.estimated_cost.toFixed(2)}</span>
                       ) : null}
                     </li>
@@ -472,97 +487,121 @@ export default function App() {
       ) : null}
 
       {showAi ? (
-        <section className="panel">
+        <section className="panel kitchen-ai">
           <div className="section-head">
             <div>
-              <p className="kicker">Optional Microsoft Foundry</p>
-              <h2>Recipe import and budget suggestions</h2>
-            </div>
-            <span className={features.foundry_enabled ? "chip chip-live" : "chip"}>
-              {features.foundry_enabled ? "Foundry configured" : "AI off"}
-            </span>
-          </div>
-          <p className="muted">
-            The core planner does not need Foundry. Recipe URL import and pantry photo scan stay
-            unavailable until the API has Foundry credentials. Budget suggestions fall back to the
-            lowest-cost catalog recipes that match the current toggles.
-          </p>
-          <form
-            className="stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              run(async () => {
-                await api.importRecipe(importUrl);
-                setImportUrl("");
-                setTab("Recipes");
-              });
-            }}
-          >
-            <label>
-              Recipe URL
-              <input
-                value={importUrl}
-                onChange={(event) => setImportUrl(event.target.value)}
-                placeholder="https://example.com/recipe"
-                disabled={!features.foundry_enabled}
-              />
-            </label>
-            <button className="btn btn-solid" disabled={!features.foundry_enabled || busy || !importUrl}>
-              Import structured recipe
-            </button>
-          </form>
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                setSuggestions(await api.suggestMeals());
-              })
-            }
-          >
-            Suggest budget-friendly meals
-          </button>
-          {suggestions ? (
-            <div className="suggest-list">
-              <p className="kicker">
-                Source: {suggestions.source} · budget ${suggestions.budget.toFixed(0)}
+              <p className="kicker">Microsoft Foundry AI Features</p>
+              <h2>Kitchen AI</h2>
+              <p className="muted">
+                The core planner works with AI off. Foundry adds recipe import, photo scan, grocery
+                cost estimates, and model-backed meal suggestions.
               </p>
-              {suggestions.suggestions.map((item) => (
-                <article key={item.title} className="suggest-card">
-                  <h3>{item.title}</h3>
-                  <p>
-                    ${item.estimated_cost.toFixed(2)} · {item.reason}
-                  </p>
-                </article>
-              ))}
             </div>
-          ) : null}
+            <button
+              type="button"
+              className={aiEnabled ? "btn ai-toggle is-on" : "btn ai-toggle"}
+              disabled={!features.foundry_enabled}
+              aria-pressed={aiEnabled}
+              onClick={() => setAiOn((current) => !current)}
+            >
+              <FaIcon name={aiEnabled ? "fa-toggle-on" : "fa-toggle-off"} />
+              {aiEnabled ? "AI on" : "AI off"}
+            </button>
+          </div>
 
-          <div className="photo-scan" id="pantry-scan">
+          <article className="ai-block">
+            <p className="kicker">Recipe import</p>
+            <h3>Import a recipe from a URL</h3>
             <p className="muted">
-              Take or upload a photo of pantry items. Foundry proposes names, quantities, and aisles.
-              You confirm before anything is added. This stays off until Foundry is configured.
+              Foundry reads a public recipe page and saves a structured recipe. This stays unavailable
+              while AI is off.
             </p>
-            <label className={features.foundry_enabled ? "btn" : "btn is-disabled"}>
-              <CameraIcon />
+            <form
+              className="stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                run(async () => {
+                  await api.importRecipe(importUrl);
+                  setImportUrl("");
+                  setTab("Recipes");
+                });
+              }}
+            >
+              <label>
+                Recipe URL
+                <input
+                  value={importUrl}
+                  onChange={(event) => setImportUrl(event.target.value)}
+                  placeholder="https://example.com/recipe"
+                  disabled={!aiEnabled}
+                />
+              </label>
+              <button className="btn" disabled={!aiEnabled || busy || !importUrl}>
+                <FaIcon name="fa-link" />
+                Import structured recipe
+              </button>
+            </form>
+          </article>
+
+          <article className="ai-block">
+            <p className="kicker">Meal suggestions</p>
+            <h3>Suggest budget-friendly meals</h3>
+            <p className="muted">
+              With AI on, Foundry suggests meals from the catalog and pantry. With AI off, the planner
+              falls back to the lowest-cost catalog recipes that match the current toggles.
+            </p>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  setSuggestions(await api.suggestMeals());
+                })
+              }
+            >
+              <FaIcon name="fa-lightbulb" />
+              Suggest budget-friendly meals
+            </button>
+            {suggestions ? (
+              <div className="suggest-list">
+                <p className="kicker">
+                  Source: {suggestions.source} · budget ${suggestions.budget.toFixed(0)}
+                </p>
+                {suggestions.suggestions.map((item) => (
+                  <article key={item.title} className="suggest-card">
+                    <h3>{item.title}</h3>
+                    <p>
+                      ${item.estimated_cost.toFixed(2)} · {item.reason}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            ) : null}
+          </article>
+
+          <article className="ai-block photo-scan" id="pantry-scan">
+            <p className="kicker">Pantry photo scan</p>
+            <h3>Take or upload a pantry photo</h3>
+            <p className="muted">
+              Foundry proposes names, quantities, and aisles. You confirm before anything is added.
+              This stays off until Foundry is configured and AI is on.
+            </p>
+            <label className={aiEnabled ? "btn" : "btn is-disabled"}>
+              <FaIcon name="fa-camera" />
               Take / Upload Photo
               <input
                 type="file"
                 accept="image/*"
                 capture="environment"
                 hidden
-                disabled={!features.foundry_enabled}
+                disabled={!aiEnabled}
                 onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
               />
             </label>
-            <button
-              className="btn btn-solid"
-              disabled={!features.foundry_enabled || !photo || scanning}
-              onClick={scanPhoto}
-            >
+            <button className="btn" disabled={!aiEnabled || !photo || scanning} onClick={scanPhoto}>
+              <FaIcon name="fa-magnifying-glass" />
               {scanning ? "Scanning…" : "Scan photo"}
             </button>
-            {!features.foundry_enabled ? <span className="chip">AI off</span> : null}
             {photoPreview ? <img className="photo-preview" src={photoPreview} alt="Pantry photo preview" /> : null}
             {detected.length ? (
               <div className="scan-results">
@@ -575,7 +614,7 @@ export default function App() {
                   ))}
                 </ul>
                 <button
-                  className="btn btn-solid"
+                  className="btn"
                   disabled={busy}
                   onClick={() =>
                     run(async () => {
@@ -592,11 +631,12 @@ export default function App() {
                     })
                   }
                 >
+                  <FaIcon name="fa-plus" />
                   Add detected items
                 </button>
               </div>
             ) : null}
-          </div>
+          </article>
         </section>
       ) : null}
 
@@ -735,13 +775,42 @@ function RecipesPanel({
           <p className="kicker">Catalog</p>
           <h2>Recipes</h2>
         </div>
-        <button className="btn btn-solid no-print" onClick={startCreate}>
-          Add recipe
-        </button>
+        {open ? (
+          <div className="top-actions no-print">
+            <button
+              type="button"
+              className="btn icon-btn"
+              onClick={() => setOpen(false)}
+              aria-label="Cancel"
+              title="Cancel"
+            >
+              <FaIcon name="fa-xmark" />
+            </button>
+            <button
+              type="submit"
+              form="recipe-form"
+              className="btn icon-btn"
+              disabled={busy}
+              aria-label="Save recipe"
+              title="Save recipe"
+            >
+              <FaIcon name="fa-floppy-disk" />
+            </button>
+          </div>
+        ) : (
+          <button
+            className="btn icon-btn no-print"
+            onClick={startCreate}
+            aria-label="Add recipe"
+            title="Add recipe"
+          >
+            <FaIcon name="fa-plus" />
+          </button>
+        )}
       </div>
 
       {open ? (
-        <form className="recipe-form no-print" onSubmit={submit}>
+        <form id="recipe-form" className="recipe-form no-print" onSubmit={submit}>
           <h3>{editingId ? "Edit recipe" : "New recipe"}</h3>
           <div className="form-grid">
             <label>
@@ -807,7 +876,7 @@ function RecipesPanel({
             />
           </label>
           <div className="chips">
-            <label className="toggle">
+            <label className="check">
               <input
                 type="checkbox"
                 checked={draft.tags.includes("vegetarian")}
@@ -816,7 +885,7 @@ function RecipesPanel({
               Vegetarian
             </label>
             {ALLERGENS.map((allergen) => (
-              <label key={allergen} className="toggle">
+              <label key={allergen} className="check">
                 <input
                   type="checkbox"
                   checked={draft.allergens.includes(allergen)}
@@ -831,10 +900,12 @@ function RecipesPanel({
               <h3>Ingredients</h3>
               <button
                 type="button"
-                className="btn"
+                className="btn icon-btn"
                 onClick={() => setDraft({ ...draft, ingredients: [...draft.ingredients, emptyIngredient()] })}
+                aria-label="Add ingredient"
+                title="Add ingredient"
               >
-                Add ingredient
+                <FaIcon name="fa-plus" />
               </button>
             </div>
             {draft.ingredients.map((item, index) => (
@@ -864,7 +935,7 @@ function RecipesPanel({
                     <option key={aisle}>{aisle}</option>
                   ))}
                 </select>
-                <label className="toggle">
+                <label className="check">
                   <input
                     type="checkbox"
                     checked={item.vegetarian}
@@ -874,7 +945,7 @@ function RecipesPanel({
                 </label>
                 <button
                   type="button"
-                  className="btn"
+                  className="btn icon-btn"
                   onClick={() =>
                     setDraft({
                       ...draft,
@@ -882,19 +953,13 @@ function RecipesPanel({
                     })
                   }
                   disabled={draft.ingredients.length === 1}
+                  aria-label="Remove ingredient"
+                  title="Remove ingredient"
                 >
-                  Remove
+                  <FaIcon name="fa-trash-can" />
                 </button>
               </div>
             ))}
-          </div>
-          <div className="top-actions">
-            <button type="button" className="btn" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button className="btn btn-solid" disabled={busy}>
-              {editingId ? "Save recipe" : "Create recipe"}
-            </button>
           </div>
         </form>
       ) : null}
@@ -908,11 +973,21 @@ function RecipesPanel({
             <header>
               <h3>{recipe.title}</h3>
               <div className="top-actions no-print">
-                <button className="btn" onClick={() => startEdit(recipe)}>
-                  Edit
+                <button
+                  className="btn icon-btn"
+                  onClick={() => startEdit(recipe)}
+                  aria-label={`Edit ${recipe.title}`}
+                  title="Edit"
+                >
+                  <FaIcon name="fa-pencil" />
                 </button>
-                <button className="btn" onClick={() => onDelete(recipe)}>
-                  Remove
+                <button
+                  className="btn icon-btn"
+                  onClick={() => onDelete(recipe)}
+                  aria-label={`Remove ${recipe.title}`}
+                  title="Remove"
+                >
+                  <FaIcon name="fa-trash-can" />
                 </button>
               </div>
             </header>
@@ -990,7 +1065,7 @@ function PantryPanel({
         <p className="muted">Grocery quantities drop when the pantry already covers a line.</p>
       </div>
       <form
-        className="inline-form no-print"
+        className="pantry-form no-print"
         onSubmit={(event) => {
           event.preventDefault();
           onCreate({ name, quantity, unit, aisle });
@@ -1011,17 +1086,22 @@ function PantryPanel({
             <option key={item}>{item}</option>
           ))}
         </select>
-        <button className="btn btn-solid" disabled={busy}>
-          Add item
+        <button
+          className="btn icon-btn"
+          disabled={busy}
+          aria-label="Add item"
+          title="Add item"
+        >
+          <FaIcon name="fa-plus" />
         </button>
         <button
           type="button"
-          className="btn icon-btn"
+          className="btn icon-btn pantry-camera"
           onClick={onCamera}
           aria-label="Take or upload a pantry photo"
           title="Take / Upload Photo"
         >
-          <CameraIcon />
+          <FaIcon name="fa-camera" />
         </button>
       </form>
 
@@ -1057,8 +1137,13 @@ function PantryPanel({
                 </td>
                 <td>{item.aisle}</td>
                 <td className="no-print">
-                  <button className="btn" onClick={() => onDelete(item)}>
-                    Remove
+                  <button
+                    className="btn icon-btn"
+                    onClick={() => onDelete(item)}
+                    aria-label={`Remove ${item.name}`}
+                    title="Remove"
+                  >
+                    <FaIcon name="fa-trash-can" />
                   </button>
                 </td>
               </tr>
