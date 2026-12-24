@@ -1,0 +1,1156 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { api } from "./api";
+import type {
+  FeatureFlags,
+  GroceryList,
+  Household,
+  Ingredient,
+  MealPlan,
+  MealPlanHistory,
+  MealSuggestions,
+  MealType,
+  PantryItem,
+  PantryScanItem,
+  Recipe,
+  RecipeDraft,
+} from "./types";
+
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MEALS: MealType[] = ["breakfast", "lunch", "dinner"];
+const TABS = ["Week", "Recipes", "Pantry", "Grocery", "Kitchen AI"] as const;
+type Tab = (typeof TABS)[number];
+
+const AISLES = ["Produce", "Meat & Seafood", "Dairy", "Bakery", "Pantry", "Frozen", "Spices", "Other"];
+const ALLERGENS = ["nuts", "dairy", "gluten", "fish"];
+
+function emptyIngredient(): Ingredient {
+  return { name: "", quantity: 1, unit: "count", aisle: "Produce", allergens: [], vegetarian: true };
+}
+
+function emptyDraft(): RecipeDraft {
+  return {
+    title: "",
+    description: "",
+    servings: 4,
+    prep_minutes: 15,
+    cook_minutes: 20,
+    estimated_cost: 8,
+    tags: [],
+    allergens: [],
+    source_url: null,
+    instructions: "",
+    ingredients: [emptyIngredient()],
+  };
+}
+
+function draftFromRecipe(recipe: Recipe): RecipeDraft {
+  return {
+    title: recipe.title,
+    description: recipe.description,
+    servings: recipe.servings,
+    prep_minutes: recipe.prep_minutes,
+    cook_minutes: recipe.cook_minutes,
+    estimated_cost: recipe.estimated_cost,
+    tags: [...recipe.tags],
+    allergens: [...recipe.allergens],
+    source_url: recipe.source_url,
+    instructions: recipe.instructions || "",
+    ingredients: recipe.ingredients.map((item) => ({ ...item })),
+  };
+}
+
+function FaIcon({ name }: { name: string }) {
+  return <i className={`fa-solid ${name}`} aria-hidden="true" />;
+}
+
+const TAB_ICONS: Record<Tab, string> = {
+  Week: "fa-calendar-week",
+  Recipes: "fa-book-open",
+  Pantry: "fa-box-open",
+  Grocery: "fa-cart-shopping",
+  "Kitchen AI": "fa-wand-magic-sparkles",
+};
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>("Week");
+  const [household, setHousehold] = useState<Household | null>(null);
+  const [features, setFeatures] = useState<FeatureFlags | null>(null);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [pantry, setPantry] = useState<PantryItem[]>([]);
+  const [plan, setPlan] = useState<MealPlan | null>(null);
+  const [history, setHistory] = useState<MealPlanHistory | null>(null);
+  const [grocery, setGrocery] = useState<GroceryList | null>(null);
+  const [suggestions, setSuggestions] = useState<MealSuggestions | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [printPacket, setPrintPacket] = useState(false);
+  const [printPreview, setPrintPreview] = useState<"view" | "packet" | null>(null);
+  const [cameraHelp, setCameraHelp] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [detected, setDetected] = useState<PantryScanItem[]>([]);
+  const [scanNotes, setScanNotes] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const [openInstructions, setOpenInstructions] = useState<Record<number, boolean>>({});
+  const [aiOn, setAiOn] = useState(false);
+  const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(
+    null,
+  );
+
+  async function refresh() {
+    const [nextHousehold, nextFeatures, nextRecipes, nextPantry, nextPlan, nextHistory, nextGrocery] =
+      await Promise.all([
+        api.household(),
+        api.features(),
+        api.recipes(),
+        api.pantry(),
+        api.mealPlan(),
+        api.mealPlanHistory(),
+        api.grocery(),
+      ]);
+    setHousehold(nextHousehold);
+    setFeatures(nextFeatures);
+    setRecipes(nextRecipes);
+    setPantry(nextPantry);
+    setPlan(nextPlan);
+    setHistory(nextHistory);
+    setGrocery(nextGrocery);
+    if (!nextFeatures.foundry_enabled) setAiOn(false);
+  }
+
+  useEffect(() => {
+    refresh().catch((err: Error) => setError(err.message));
+  }, []);
+
+  const slotsByDay = useMemo(() => {
+    const map = new Map<string, MealPlan["slots"][number]>();
+    plan?.slots.forEach((slot) => map.set(`${slot.day_of_week}-${slot.meal_type}`, slot));
+    return map;
+  }, [plan]);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleSetting(key: keyof Household, value: boolean | number) {
+    if (!household) return;
+    const next = { ...household, [key]: value };
+    setHousehold(next);
+    await run(async () => {
+      await api.saveSettings({
+        nut_free_guest_mode: next.nut_free_guest_mode,
+        dairy_free: next.dairy_free,
+        vegetarian: next.vegetarian,
+        gluten_free: next.gluten_free,
+        weekly_budget: next.weekly_budget,
+      });
+    });
+  }
+
+  function openPrintPreview(packet = false) {
+    setPrintPacket(packet);
+    setPrintPreview(packet ? "packet" : "view");
+  }
+
+  function closePrintPreview() {
+    setPrintPreview(null);
+    setPrintPacket(false);
+  }
+
+  useEffect(() => {
+    if (!photo) {
+      setPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(photo);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  async function scanPhoto() {
+    if (!photo) return;
+    setScanning(true);
+    setError(null);
+    try {
+      const result = await api.scanPantry(photo);
+      setDetected(result.items);
+      setScanNotes(result.notes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not scan that photo.");
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  if (!household || !plan || !grocery || !features || !history) {
+    return (
+      <main className="shell">
+        <p className="muted">{error || "Opening the demo kitchen…"}</p>
+      </main>
+    );
+  }
+
+  const showWeek = printPacket || tab === "Week";
+  const showRecipes = printPacket || tab === "Recipes";
+  const showPantry = printPacket || tab === "Pantry";
+  const showGrocery = printPacket || tab === "Grocery";
+  const showAi = !printPacket && tab === "Kitchen AI";
+  const aiEnabled = features.foundry_enabled && aiOn;
+
+  return (
+    <div className={printPreview ? "app print-preview-mode" : "app"}>
+      {printPreview ? (
+        <div className="print-preview-bar">
+          <div>
+            <strong>Print preview</strong>
+            <p className="muted">
+              Review the page below, then open the printer dialog. The browser preview uses this same layout.
+            </p>
+          </div>
+          <div className="top-actions">
+            <button className="btn" onClick={closePrintPreview}>
+              Close preview
+            </button>
+            <button className="btn btn-solid" onClick={() => window.print()}>
+              Open printer dialog
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <header className="topbar">
+        <div>
+          <p className="kicker">Showcase App 1 · lavallet.net</p>
+          <h1>Family Meal & Grocery Planner</h1>
+          <p className="lede">
+            Plan the week, keep the pantry honest, and shop by aisle. Demo Mode is on, so you can try
+            every screen without an account.
+          </p>
+        </div>
+        <div className="top-actions no-print">
+          <span className="chip chip-demo">Demo Mode</span>
+          <button
+            className="btn icon-btn"
+            onClick={() => openPrintPreview(false)}
+            aria-label="Print this view"
+            title="Print this view"
+          >
+            <FaIcon name="fa-print" />
+          </button>
+          <button
+            className="btn icon-btn"
+            onClick={() => openPrintPreview(true)}
+            aria-label="Print kitchen packet"
+            title="Print kitchen packet"
+          >
+            <FaIcon name="fa-copy" />
+          </button>
+          <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
+            Reset demo kitchen
+          </button>
+        </div>
+      </header>
+
+      <section className="panel demo-banner no-print">
+        <strong>Sample kitchen.</strong> Preferences, pantry counts, and a saved week live in the demo
+        household. Reset restores the seeded data. Sign-in and family roles are a later slice.
+      </section>
+
+      {error ? <p className="error no-print">{error}</p> : null}
+
+      <section className="panel toggles">
+        <div className="constraints-heading">
+          <p className="kicker">Dietary toggles</p>
+          <h2>Household constraints</h2>
+        </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={household.nut_free_guest_mode}
+            onChange={(event) => toggleSetting("nut_free_guest_mode", event.target.checked)}
+          />
+          Nut-free guest mode
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={household.dairy_free}
+            onChange={(event) => toggleSetting("dairy_free", event.target.checked)}
+          />
+          Dairy-free
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={household.vegetarian}
+            onChange={(event) => toggleSetting("vegetarian", event.target.checked)}
+          />
+          Vegetarian
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={household.gluten_free}
+            onChange={(event) => toggleSetting("gluten_free", event.target.checked)}
+          />
+          Gluten-free
+        </label>
+        <label className="budget">
+          Weekly budget
+          <span className="budget-field">
+            <span aria-hidden="true">$</span>
+            <input
+              type="number"
+              min={20}
+              step={5}
+              value={household.weekly_budget}
+              onChange={(event) => toggleSetting("weekly_budget", Number(event.target.value))}
+            />
+          </span>
+        </label>
+      </section>
+
+      <nav className="tabs no-print" aria-label="Planner sections">
+        {TABS.map((item) => (
+          <button key={item} className={item === tab ? "tab is-active" : "tab"} onClick={() => setTab(item)}>
+            <FaIcon name={TAB_ICONS[item]} />
+            {item}
+          </button>
+        ))}
+      </nav>
+
+      {showWeek ? (
+        <section className="panel print-section">
+          <div className="section-head">
+            <div>
+              <p className="kicker">Week of {plan.week_start}</p>
+              <h2>Saved meal plan</h2>
+            </div>
+            <p className="muted">Meals that conflict with a toggle are grayed out and drop out of the grocery list.</p>
+          </div>
+          <div className="week-grid">
+            {DAYS.map((day, dayIndex) => (
+              <article key={day} className="day-card">
+                <h3>{day}</h3>
+                {MEALS.map((meal) => {
+                  const slot = slotsByDay.get(`${dayIndex}-${meal}`);
+                  const unavailable = Boolean(slot?.conflicts.length);
+                  return (
+                    <label key={meal} className={unavailable ? "slot unavailable" : "slot"}>
+                      <span>{meal}</span>
+                      <select
+                        value={slot?.recipe_id ?? ""}
+                        disabled={busy}
+                        onChange={(event) =>
+                          run(async () => {
+                            const value = event.target.value;
+                            await api.assignSlot(dayIndex, meal, value ? Number(value) : null);
+                          })
+                        }
+                      >
+                        <option value="">Open</option>
+                        {recipes.map((recipe) => {
+                          const blocked = recipe.conflicts.length > 0 && recipe.id !== slot?.recipe_id;
+                          return (
+                            <option key={recipe.id} value={recipe.id} disabled={blocked}>
+                              {blocked ? `${recipe.title} (unavailable)` : recipe.title}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      {unavailable ? <em>{slot?.conflicts.join(", ")}</em> : null}
+                    </label>
+                  );
+                })}
+              </article>
+            ))}
+          </div>
+          <div className="history">
+            <p className="kicker">Earlier weeks</p>
+            <h3>Meal plan history</h3>
+            {history.weeks.length ? (
+              history.weeks.map((week) => (
+                <article key={week.week_start} className="history-card">
+                  <h4>Week of {week.week_start}</h4>
+                  <ul>
+                    {week.slots
+                      .filter((slot) => slot.recipe_title)
+                      .map((slot) => (
+                        <li key={`${week.week_start}-${slot.day_of_week}-${slot.meal_type}`}>
+                          {DAYS[slot.day_of_week]} {slot.meal_type}: {slot.recipe_title}
+                        </li>
+                      ))}
+                  </ul>
+                </article>
+              ))
+            ) : (
+              <p className="muted">No earlier weeks are saved yet.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {showRecipes ? (
+        <RecipesPanel
+          recipes={recipes}
+          busy={busy}
+          printMode={Boolean(printPreview)}
+          openInstructions={openInstructions}
+          onToggleInstructions={(id) =>
+            setOpenInstructions((current) => ({ ...current, [id]: !current[id] }))
+          }
+          onSave={(id, payload) =>
+            run(async () => {
+              if (id) await api.updateRecipe(id, payload);
+              else await api.createRecipe(payload);
+            })
+          }
+          onDelete={(recipe) =>
+            setConfirm({
+              title: `Remove ${recipe.title}?`,
+              body: "This deletes the recipe and clears it from any meal slot that uses it.",
+              action: async () => {
+                await api.deleteRecipe(recipe.id);
+              },
+            })
+          }
+        />
+      ) : null}
+
+      {showPantry ? (
+        <PantryPanel
+          items={pantry}
+          busy={busy}
+          onCreate={(payload) => run(async () => { await api.createPantry(payload); })}
+          onUpdate={(id, payload) => run(async () => { await api.updatePantry(id, payload); })}
+          onDelete={(item) =>
+            setConfirm({
+              title: `Remove ${item.name}?`,
+              body: "This removes the item from the pantry. Grocery quantities may go up.",
+              action: async () => {
+                await api.deletePantry(item.id);
+              },
+            })
+          }
+          onCamera={() => setCameraHelp(true)}
+        />
+      ) : null}
+
+      {showGrocery ? (
+        <section className="panel print-section">
+          <div className="section-head">
+            <div>
+              <p className="kicker">Aisle grouped</p>
+              <h2>Grocery list</h2>
+            </div>
+            <div>
+              <p className="muted">Built from the saved week, minus pantry counts, after dietary toggles.</p>
+              {aiEnabled ? (
+                <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
+              ) : null}
+            </div>
+          </div>
+          {grocery.skipped_meals.length ? (
+            <p className="notice">Skipped for current toggles: {grocery.skipped_meals.join("; ")}</p>
+          ) : null}
+          <div className="aisle-grid">
+            {grocery.aisles.map((group) => (
+              <article key={group.aisle} className="aisle-card">
+                <h3>{group.aisle}</h3>
+                <ul>
+                  {group.items.map((item) => (
+                    <li key={`${item.name}-${item.unit}`}>
+                      <strong>
+                        {item.quantity} {item.unit}
+                      </strong>{" "}
+                      {item.name}
+                      <span>{item.from_recipes.join(", ")}</span>
+                      {aiEnabled ? (
+                        <span>Approximate cost: ${item.estimated_cost.toFixed(2)}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {showAi ? (
+        <section className="panel kitchen-ai">
+          <div className="section-head">
+            <div>
+              <p className="kicker">Microsoft Foundry AI Features</p>
+              <h2>Kitchen AI</h2>
+              <p className="muted">
+                The core planner works with AI off. Foundry adds recipe import, photo scan, grocery
+                cost estimates, and model-backed meal suggestions.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={aiEnabled ? "btn ai-toggle is-on" : "btn ai-toggle"}
+              disabled={!features.foundry_enabled}
+              aria-pressed={aiEnabled}
+              onClick={() => setAiOn((current) => !current)}
+            >
+              <FaIcon name={aiEnabled ? "fa-toggle-on" : "fa-toggle-off"} />
+              {aiEnabled ? "AI on" : "AI off"}
+            </button>
+          </div>
+
+          <article className="ai-block">
+            <p className="kicker">Recipe import</p>
+            <h3>Import a recipe from a URL</h3>
+            <p className="muted">
+              Foundry reads a public recipe page and saves a structured recipe. This stays unavailable
+              while AI is off.
+            </p>
+            <form
+              className="stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                run(async () => {
+                  await api.importRecipe(importUrl);
+                  setImportUrl("");
+                  setTab("Recipes");
+                });
+              }}
+            >
+              <label>
+                Recipe URL
+                <input
+                  value={importUrl}
+                  onChange={(event) => setImportUrl(event.target.value)}
+                  placeholder="https://example.com/recipe"
+                  disabled={!aiEnabled}
+                />
+              </label>
+              <button className="btn" disabled={!aiEnabled || busy || !importUrl}>
+                <FaIcon name="fa-link" />
+                Import structured recipe
+              </button>
+            </form>
+          </article>
+
+          <article className="ai-block">
+            <p className="kicker">Meal suggestions</p>
+            <h3>Suggest budget-friendly meals</h3>
+            <p className="muted">
+              With AI on, Foundry suggests meals from the catalog and pantry. With AI off, the planner
+              falls back to the lowest-cost catalog recipes that match the current toggles.
+            </p>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  setSuggestions(await api.suggestMeals());
+                })
+              }
+            >
+              <FaIcon name="fa-lightbulb" />
+              Suggest budget-friendly meals
+            </button>
+            {suggestions ? (
+              <div className="suggest-list">
+                <p className="kicker">
+                  Source: {suggestions.source} · budget ${suggestions.budget.toFixed(0)}
+                </p>
+                {suggestions.suggestions.map((item) => (
+                  <article key={item.title} className="suggest-card">
+                    <h3>{item.title}</h3>
+                    <p>
+                      ${item.estimated_cost.toFixed(2)} · {item.reason}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            ) : null}
+          </article>
+
+          <article className="ai-block photo-scan" id="pantry-scan">
+            <p className="kicker">Pantry photo scan</p>
+            <h3>Take or upload a pantry photo</h3>
+            <p className="muted">
+              Foundry proposes names, quantities, and aisles. You confirm before anything is added.
+              This stays off until Foundry is configured and AI is on.
+            </p>
+            <label className={aiEnabled ? "btn" : "btn is-disabled"}>
+              <FaIcon name="fa-camera" />
+              Take / Upload Photo
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                disabled={!aiEnabled}
+                onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            <button className="btn" disabled={!aiEnabled || !photo || scanning} onClick={scanPhoto}>
+              <FaIcon name="fa-magnifying-glass" />
+              {scanning ? "Scanning…" : "Scan photo"}
+            </button>
+            {photoPreview ? <img className="photo-preview" src={photoPreview} alt="Pantry photo preview" /> : null}
+            {detected.length ? (
+              <div className="scan-results">
+                <p className="muted">{scanNotes}</p>
+                <ul>
+                  {detected.map((item, index) => (
+                    <li key={`${item.name}-${index}`}>
+                      {item.quantity} {item.unit} {item.name} · {item.aisle}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      for (const item of detected) {
+                        await api.createPantry({
+                          name: item.name,
+                          quantity: item.quantity,
+                          unit: item.unit,
+                          aisle: item.aisle,
+                        });
+                      }
+                      setDetected([]);
+                      setPhoto(null);
+                    })
+                  }
+                >
+                  <FaIcon name="fa-plus" />
+                  Add detected items
+                </button>
+              </div>
+            ) : null}
+          </article>
+        </section>
+      ) : null}
+
+      {cameraHelp ? (
+        <div className="modal-backdrop no-print" role="presentation">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="camera-help-title">
+            <h2 id="camera-help-title">Take / Upload Photo</h2>
+            <p>
+              Use this to photograph pantry shelves or upload a picture. Foundry reads the photo and
+              proposes items, quantities, and aisles. You review the list before anything is added.
+            </p>
+            {features.foundry_enabled ? (
+              <p>Foundry is configured, so you can continue on the Kitchen AI tab.</p>
+            ) : (
+              <p>
+                This stays unavailable while Foundry is disabled. The planner does not send photos to a
+                model until Foundry endpoint, key, and deployment are configured.
+              </p>
+            )}
+            <div className="top-actions">
+              <button className="btn" onClick={() => setCameraHelp(false)}>
+                Close
+              </button>
+              <button
+                className="btn btn-solid"
+                onClick={() => {
+                  setCameraHelp(false);
+                  setTab("Kitchen AI");
+                }}
+              >
+                Open Kitchen AI
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {confirm ? (
+        <div className="modal-backdrop no-print" role="presentation">
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+            <h2 id="confirm-title">{confirm.title}</h2>
+            <p>{confirm.body}</p>
+            <div className="top-actions">
+              <button className="btn" onClick={() => setConfirm(null)}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-solid"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await confirm.action();
+                    setConfirm(null);
+                  })
+                }
+              >
+                Confirm removal
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function RecipesPanel({
+  recipes,
+  busy,
+  printMode,
+  openInstructions,
+  onToggleInstructions,
+  onSave,
+  onDelete,
+}: {
+  recipes: Recipe[];
+  busy: boolean;
+  printMode: boolean;
+  openInstructions: Record<number, boolean>;
+  onToggleInstructions: (id: number) => void;
+  onSave: (id: number | null, payload: RecipeDraft) => void;
+  onDelete: (recipe: Recipe) => void;
+}) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<RecipeDraft>(emptyDraft());
+  const [open, setOpen] = useState(false);
+
+  function startCreate() {
+    setEditingId(null);
+    setDraft(emptyDraft());
+    setOpen(true);
+  }
+
+  function startEdit(recipe: Recipe) {
+    setEditingId(recipe.id);
+    setDraft(draftFromRecipe(recipe));
+    setOpen(true);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const ingredients = draft.ingredients.filter((item) => item.name.trim());
+    if (!ingredients.length) return;
+    onSave(editingId, {
+      ...draft,
+      tags: draft.tags,
+      ingredients,
+    });
+    setOpen(false);
+    setDraft(emptyDraft());
+    setEditingId(null);
+  }
+
+  function toggleListValue(key: "tags" | "allergens", value: string) {
+    setDraft((current) => ({
+      ...current,
+      [key]: current[key].includes(value)
+        ? current[key].filter((item) => item !== value)
+        : [...current[key], value],
+    }));
+  }
+
+  function updateIngredient(index: number, patch: Partial<Ingredient>) {
+    setDraft((current) => ({
+      ...current,
+      ingredients: current.ingredients.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, ...patch } : item,
+      ),
+    }));
+  }
+
+  return (
+    <section className="panel print-section">
+      <div className="section-head">
+        <div>
+          <p className="kicker">Catalog</p>
+          <h2>Recipes</h2>
+        </div>
+        {open ? (
+          <div className="top-actions no-print">
+            <button
+              type="button"
+              className="btn icon-btn"
+              onClick={() => setOpen(false)}
+              aria-label="Cancel"
+              title="Cancel"
+            >
+              <FaIcon name="fa-xmark" />
+            </button>
+            <button
+              type="submit"
+              form="recipe-form"
+              className="btn icon-btn"
+              disabled={busy}
+              aria-label="Save recipe"
+              title="Save recipe"
+            >
+              <FaIcon name="fa-floppy-disk" />
+            </button>
+          </div>
+        ) : (
+          <button
+            className="btn icon-btn no-print"
+            onClick={startCreate}
+            aria-label="Add recipe"
+            title="Add recipe"
+          >
+            <FaIcon name="fa-plus" />
+          </button>
+        )}
+      </div>
+
+      {open ? (
+        <form id="recipe-form" className="recipe-form no-print" onSubmit={submit}>
+          <h3>{editingId ? "Edit recipe" : "New recipe"}</h3>
+          <div className="form-grid">
+            <label>
+              Title
+              <input
+                value={draft.title}
+                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                required
+              />
+            </label>
+            <label>
+              Price
+              <input
+                type="number"
+                min={0}
+                step={0.25}
+                value={draft.estimated_cost}
+                onChange={(event) => setDraft({ ...draft, estimated_cost: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Prep minutes
+              <input
+                type="number"
+                min={0}
+                value={draft.prep_minutes}
+                onChange={(event) => setDraft({ ...draft, prep_minutes: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Cook minutes
+              <input
+                type="number"
+                min={0}
+                value={draft.cook_minutes}
+                onChange={(event) => setDraft({ ...draft, cook_minutes: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Servings
+              <input
+                type="number"
+                min={1}
+                value={draft.servings}
+                onChange={(event) => setDraft({ ...draft, servings: Number(event.target.value) })}
+              />
+            </label>
+          </div>
+          <label>
+            Description
+            <textarea
+              value={draft.description}
+              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+              rows={3}
+            />
+          </label>
+          <label>
+            Preparation instructions
+            <textarea
+              value={draft.instructions}
+              onChange={(event) => setDraft({ ...draft, instructions: event.target.value })}
+              rows={4}
+            />
+          </label>
+          <div className="chips">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={draft.tags.includes("vegetarian")}
+                onChange={() => toggleListValue("tags", "vegetarian")}
+              />
+              Vegetarian
+            </label>
+            {ALLERGENS.map((allergen) => (
+              <label key={allergen} className="check">
+                <input
+                  type="checkbox"
+                  checked={draft.allergens.includes(allergen)}
+                  onChange={() => toggleListValue("allergens", allergen)}
+                />
+                Contains {allergen}
+              </label>
+            ))}
+          </div>
+          <div className="ingredient-editor">
+            <div className="section-head">
+              <h3>Ingredients</h3>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => setDraft({ ...draft, ingredients: [...draft.ingredients, emptyIngredient()] })}
+                aria-label="Add ingredient"
+                title="Add ingredient"
+              >
+                <FaIcon name="fa-plus" />
+              </button>
+            </div>
+            {draft.ingredients.map((item, index) => (
+              <div key={index} className="ingredient-row">
+                <input
+                  value={item.name}
+                  placeholder="Ingredient"
+                  onChange={(event) => updateIngredient(index, { name: event.target.value })}
+                  required={index === 0}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step={0.25}
+                  value={item.quantity}
+                  onChange={(event) => updateIngredient(index, { quantity: Number(event.target.value) })}
+                />
+                <input
+                  value={item.unit}
+                  onChange={(event) => updateIngredient(index, { unit: event.target.value })}
+                />
+                <select
+                  value={item.aisle}
+                  onChange={(event) => updateIngredient(index, { aisle: event.target.value })}
+                >
+                  {AISLES.map((aisle) => (
+                    <option key={aisle}>{aisle}</option>
+                  ))}
+                </select>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={item.vegetarian}
+                    onChange={(event) => updateIngredient(index, { vegetarian: event.target.checked })}
+                  />
+                  Veg
+                </label>
+                <button
+                  type="button"
+                  className="btn icon-btn"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      ingredients: draft.ingredients.filter((_, itemIndex) => itemIndex !== index),
+                    })
+                  }
+                  disabled={draft.ingredients.length === 1}
+                  aria-label="Remove ingredient"
+                  title="Remove ingredient"
+                >
+                  <FaIcon name="fa-trash-can" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </form>
+      ) : null}
+
+      <div className="recipe-grid">
+        {recipes.map((recipe) => (
+          <article
+            key={recipe.id}
+            className={recipe.conflicts.length ? "recipe-card unavailable" : "recipe-card"}
+          >
+            <header>
+              <h3>{recipe.title}</h3>
+              <div className="top-actions no-print">
+                <button
+                  className="btn icon-btn"
+                  onClick={() => startEdit(recipe)}
+                  aria-label={`Edit ${recipe.title}`}
+                  title="Edit"
+                >
+                  <FaIcon name="fa-pencil" />
+                </button>
+                <button
+                  className="btn icon-btn"
+                  onClick={() => onDelete(recipe)}
+                  aria-label={`Remove ${recipe.title}`}
+                  title="Remove"
+                >
+                  <FaIcon name="fa-trash-can" />
+                </button>
+              </div>
+            </header>
+            <p>{recipe.description || "Household recipe"}</p>
+            <p className="muted">
+              ${recipe.estimated_cost.toFixed(2)} · {recipe.servings} servings · prep {recipe.prep_minutes} min ·
+              cook {recipe.cook_minutes} min
+            </p>
+            <div className="chips">
+              {recipe.tags.map((tag) => (
+                <span key={tag} className="chip">
+                  {tag}
+                </span>
+              ))}
+              {recipe.allergens.map((tag) => (
+                <span key={tag} className="chip chip-warn">
+                  {tag}
+                </span>
+              ))}
+            </div>
+            {recipe.conflicts.length ? <em>Unavailable: {recipe.conflicts.join(", ")}</em> : null}
+            <ul>
+              {recipe.ingredients.map((item) => (
+                <li key={`${recipe.id}-${item.name}`}>
+                  {item.quantity} {item.unit} {item.name}
+                </li>
+              ))}
+            </ul>
+            <button
+              className="btn no-print"
+              onClick={() => onToggleInstructions(recipe.id)}
+            >
+              {openInstructions[recipe.id] ? "Hide preparation instructions" : "Preparation instructions"}
+            </button>
+            {printMode || openInstructions[recipe.id] ? (
+              <div className="instructions">
+                <strong>Preparation instructions</strong>
+                <p>{recipe.instructions || "No preparation instructions yet."}</p>
+              </div>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PantryPanel({
+  items,
+  busy,
+  onCreate,
+  onUpdate,
+  onDelete,
+  onCamera,
+}: {
+  items: PantryItem[];
+  busy: boolean;
+  onCreate: (payload: Omit<PantryItem, "id">) => void;
+  onUpdate: (id: number, payload: Omit<PantryItem, "id">) => void;
+  onDelete: (item: PantryItem) => void;
+  onCamera: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [unit, setUnit] = useState("count");
+  const [aisle, setAisle] = useState("Pantry");
+
+  return (
+    <section className="panel print-section">
+      <div className="section-head">
+        <div>
+          <p className="kicker">On hand</p>
+          <h2>Pantry</h2>
+        </div>
+        <p className="muted">Grocery quantities drop when the pantry already covers a line.</p>
+      </div>
+      <form
+        className="pantry-form no-print"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onCreate({ name, quantity, unit, aisle });
+          setName("");
+        }}
+      >
+        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Item" required />
+        <input
+          type="number"
+          min={0}
+          step={0.5}
+          value={quantity}
+          onChange={(event) => setQuantity(Number(event.target.value))}
+        />
+        <input value={unit} onChange={(event) => setUnit(event.target.value)} />
+        <select value={aisle} onChange={(event) => setAisle(event.target.value)}>
+          {AISLES.map((item) => (
+            <option key={item}>{item}</option>
+          ))}
+        </select>
+        <button
+          className="btn icon-btn"
+          disabled={busy}
+          aria-label="Add item"
+          title="Add item"
+        >
+          <FaIcon name="fa-plus" />
+        </button>
+        <button
+          type="button"
+          className="btn icon-btn pantry-camera"
+          onClick={onCamera}
+          aria-label="Take or upload a pantry photo"
+          title="Take / Upload Photo"
+        >
+          <FaIcon name="fa-camera" />
+        </button>
+      </form>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Qty</th>
+              <th>Aisle</th>
+              <th className="no-print"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id}>
+                <td>{item.name}</td>
+                <td>
+                  <input
+                    className="no-print"
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={item.quantity}
+                    onChange={(event) =>
+                      onUpdate(item.id, { ...item, quantity: Number(event.target.value) })
+                    }
+                  />
+                  <span className="print-only">
+                    {item.quantity} {item.unit}
+                  </span>
+                  <span className="no-print"> {item.unit}</span>
+                </td>
+                <td>{item.aisle}</td>
+                <td className="no-print">
+                  <button
+                    className="btn icon-btn"
+                    onClick={() => onDelete(item)}
+                    aria-label={`Remove ${item.name}`}
+                    title="Remove"
+                  >
+                    <FaIcon name="fa-trash-can" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

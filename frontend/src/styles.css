@@ -1,0 +1,652 @@
+:root {
+  color-scheme: dark;
+  --paper: #090b10;
+  --paper-2: #171d29;
+  --panel: #121722;
+  --ink: #e7edf5;
+  --muted: #b3bccb;
+  --faint: #8b95a6;
+  --line: rgba(231, 237, 245, 0.14);
+  --signal: #8adff0;
+  --copper: #f0b08a;
+  --good: #9ee0be;
+  --bad: #ffc2ba;
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+  --sans: "Source Sans 3", "Segoe UI", sans-serif;
+  --display: Outfit, "Source Sans 3", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(920px 440px at 110% -10%, rgba(138, 223, 240, 0.16), transparent 55%),
+    radial-gradient(680px 380px at -12% 8%, rgba(240, 176, 138, 0.12), transparent 52%),
+    var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.app,
+.shell {
+  width: min(1180px, calc(100vw - 2rem));
+  margin: 0 auto;
+  padding: 1.5rem 0 3rem;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.top-actions,
+.chips,
+.tabs,
+.inline-form,
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: flex-end;
+}
+
+.kicker {
+  margin: 0 0 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
+.lede,
+.muted,
+.notice,
+.demo-banner,
+.slot span,
+td,
+th {
+  color: var(--muted);
+}
+
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  box-shadow: var(--shadow);
+  padding: 1.1rem 1.2rem;
+  margin: 1rem 0;
+}
+
+.btn,
+.tab,
+input,
+select {
+  font: inherit;
+}
+
+.btn,
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0.45rem 0.85rem;
+  cursor: pointer;
+}
+
+.tab {
+  padding-left: 0.7rem;
+}
+
+.btn .fa-solid,
+.tab .fa-solid {
+  width: 1rem;
+  text-align: center;
+}
+
+.btn-solid,
+.tab.is-active {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: transparent;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chip {
+  display: inline-flex;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  padding: 0.12rem 0.55rem;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.chip-demo,
+.chip-live {
+  color: var(--good);
+  border-color: color-mix(in srgb, var(--good) 50%, var(--line));
+}
+
+.chip-warn {
+  color: var(--copper);
+}
+
+.toggle,
+.budget,
+.stack label,
+.inline-form {
+  color: var(--ink);
+}
+
+.toggle {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.4rem 0.75rem;
+}
+
+.check {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  padding: 0 0 0.15rem;
+  color: var(--ink);
+}
+
+.constraints-heading h2 {
+  line-height: 1.1;
+}
+
+.budget {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.budget-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.icon-btn {
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  justify-content: center;
+}
+
+.pantry-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) 6.5rem 6.5rem minmax(0, 1.2fr) auto auto;
+  gap: 0.6rem;
+  align-items: center;
+  width: 100%;
+  margin: 1rem 0;
+}
+
+.pantry-form input,
+.pantry-form select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--paper-2);
+  color: var(--ink);
+  padding: 0.4rem 0.55rem;
+}
+
+.pantry-camera {
+  justify-self: end;
+}
+
+.kitchen-ai .ai-block {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.kitchen-ai .btn,
+.kitchen-ai label.btn {
+  width: fit-content;
+}
+
+.ai-toggle.is-on {
+  border-color: color-mix(in srgb, var(--good) 50%, var(--line));
+  color: var(--good);
+}
+
+.history {
+  margin-top: 1.2rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.history-card,
+.instructions {
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  padding: 0.75rem 0.85rem;
+  background: var(--paper-2);
+}
+
+.print-preview-bar {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 15;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+}
+
+.print-preview-mode {
+  background: white;
+  color: #17191e;
+}
+
+.print-preview-mode .panel,
+.print-preview-mode .day-card,
+.print-preview-mode .aisle-card,
+.print-preview-mode .recipe-card,
+.print-preview-mode .history-card,
+.print-preview-mode .instructions {
+  background: white;
+  color: #17191e;
+  box-shadow: none;
+}
+
+.print-preview-mode .no-print,
+.print-preview-mode .tabs,
+.print-preview-mode .demo-banner {
+  display: none !important;
+}
+
+.print-preview-mode .print-preview-bar {
+  display: flex !important;
+  background: #121722;
+  color: #e7edf5;
+}
+
+.print-preview-mode .print-preview-bar .muted,
+.print-preview-mode .print-preview-bar strong {
+  color: #e7edf5;
+}
+
+.print-preview-mode .muted,
+.print-preview-mode .lede,
+.print-preview-mode .kicker,
+.print-preview-mode .toggle,
+.print-preview-mode .budget,
+.print-preview-mode td,
+.print-preview-mode th,
+.print-preview-mode .slot span {
+  color: #3d4450;
+}
+
+.print-preview-mode .btn,
+.print-preview-mode input,
+.print-preview-mode select {
+  background: #f4f1ea;
+  color: #17191e;
+  border-color: rgba(23, 25, 30, 0.18);
+}
+
+.photo-scan .btn,
+.photo-scan .chip {
+  width: fit-content;
+  justify-self: start;
+}
+
+.budget input,
+.inline-form input,
+.inline-form select,
+.stack input,
+.slot select,
+.recipe-form input,
+.recipe-form select,
+.recipe-form textarea,
+td input {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--paper-2);
+  color: var(--ink);
+  padding: 0.4rem 0.55rem;
+  max-width: 100%;
+}
+
+.week-grid,
+.aisle-grid,
+.recipe-grid {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.week-grid {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.aisle-grid,
+.recipe-grid {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.day-card,
+.aisle-card,
+.recipe-card,
+.suggest-card {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 0.8rem;
+  background: var(--paper-2);
+  min-width: 0;
+}
+
+.day-card h3,
+.slot select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slot {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.7rem;
+  min-width: 0;
+}
+
+.slot select {
+  width: 100%;
+  min-width: 0;
+}
+
+.slot.unavailable,
+.recipe-card.unavailable {
+  opacity: 0.48;
+  filter: grayscale(0.85);
+}
+
+.slot.unavailable select,
+.recipe-card.unavailable .btn {
+  cursor: not-allowed;
+}
+
+.slot em,
+.recipe-card em,
+.error {
+  color: var(--muted);
+  font-style: normal;
+}
+
+.section-head,
+.recipe-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.aisle-card ul,
+.recipe-card ul,
+.suggest-list {
+  padding-left: 1.1rem;
+}
+
+.aisle-card li span {
+  display: block;
+  color: var(--faint);
+  font-size: 0.85rem;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+td input {
+  width: 5.5rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.55rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.stack,
+.recipe-form,
+.photo-scan,
+.scan-results {
+  display: grid;
+  gap: 0.7rem;
+  margin: 1rem 0;
+}
+
+.form-grid,
+.ingredient-row {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.ingredient-row {
+  grid-template-columns: minmax(0, 2fr) 5.5rem 5.5rem minmax(0, 1.2fr) auto auto;
+  align-items: center;
+}
+
+.recipe-form,
+.recipe-form label,
+.form-grid,
+.ingredient-editor,
+.ingredient-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.recipe-form input,
+.recipe-form select,
+.recipe-form textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.recipe-form label,
+.kitchen-ai label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.btn.is-disabled,
+.photo-scan label.btn.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.photo-scan label.btn,
+.kitchen-ai label.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: fit-content;
+}
+
+.photo-preview {
+  max-width: min(100%, 280px);
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 10, 14, 0.68);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 20;
+}
+
+.modal {
+  width: min(28rem, 100%);
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+  background: var(--panel);
+  padding: 1.1rem 1.2rem;
+  box-shadow: var(--shadow);
+}
+
+.print-only {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .topbar,
+  .section-head,
+  .recipe-card header,
+  .ingredient-row {
+    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .week-grid,
+  .form-grid,
+  .ingredient-row,
+  .pantry-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pantry-camera {
+    justify-self: end;
+  }
+
+  .budget {
+    width: 100%;
+  }
+
+  .budget input {
+    width: 100%;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background: white;
+    color: #17191e;
+  }
+
+  .app {
+    width: 100%;
+    padding: 0;
+  }
+
+  .no-print,
+  .tabs,
+  .photo-scan,
+  .recipe-form,
+  .modal-backdrop,
+  .print-preview-bar {
+    display: none !important;
+  }
+
+  .print-preview-mode,
+  .print-preview-mode .panel,
+  .print-preview-mode .day-card,
+  .print-preview-mode .aisle-card,
+  .print-preview-mode .recipe-card {
+    background: white !important;
+    color: #17191e !important;
+  }
+
+  .print-only {
+    display: inline;
+  }
+
+  .instructions {
+    display: block !important;
+  }
+
+  .panel,
+  .day-card,
+  .aisle-card,
+  .recipe-card,
+  .suggest-card {
+    box-shadow: none;
+    background: white;
+    color: #17191e;
+    break-inside: avoid;
+  }
+
+  .muted,
+  .lede,
+  .notice,
+  td,
+  th,
+  .slot span {
+    color: #3d4450;
+  }
+
+  .slot.unavailable,
+  .recipe-card.unavailable {
+    opacity: 0.7;
+    filter: none;
+  }
+
+  a,
+  button,
+  input,
+  select {
+    color: inherit;
+  }
+}

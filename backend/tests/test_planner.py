@@ -1,0 +1,186 @@
+def grocery_names(payload: dict) -> set[str]:
+    names: set[str] = set()
+    for aisle in payload["aisles"]:
+        for item in aisle["items"]:
+            names.add(item["name"].lower())
+    return names
+
+
+def test_health_and_demo_defaults(client):
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    household = client.get("/api/household").json()
+    assert household["slug"] == "demo"
+    assert household["demo_mode"] is True
+    recipes = client.get("/api/recipes").json()
+    assert len(recipes) >= 8
+    pantry = client.get("/api/pantry").json()
+    assert any(item["name"] == "rice" for item in pantry)
+    plan = client.get("/api/meal-plan").json()
+    dinners = [slot for slot in plan["slots"] if slot["meal_type"] == "dinner" and slot["recipe_id"]]
+    assert len(dinners) == 7
+
+
+def test_grocery_list_groups_by_aisle_and_subtracts_pantry(client):
+    grocery = client.get("/api/grocery-list").json()
+    aisles = [group["aisle"] for group in grocery["aisles"]]
+    assert aisles == sorted(aisles, key=lambda name: [
+        "Produce",
+        "Meat & Seafood",
+        "Dairy",
+        "Bakery",
+        "Pantry",
+        "Frozen",
+        "Spices",
+        "Other",
+    ].index(name) if name in {
+        "Produce",
+        "Meat & Seafood",
+        "Dairy",
+        "Bakery",
+        "Pantry",
+        "Frozen",
+        "Spices",
+        "Other",
+    } else 99)
+    names = grocery_names(grocery)
+    assert "salmon fillets" in names
+    # Rice is in the pantry in a larger quantity than the stir-fry needs.
+    rice_lines = [
+        item
+        for group in grocery["aisles"]
+        for item in group["items"]
+        if item["name"].lower() == "rice"
+    ]
+    assert rice_lines == []
+
+
+def test_assigning_a_meal_changes_the_grocery_list(client):
+    recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
+    before = grocery_names(client.get("/api/grocery-list").json())
+    assert "wheat noodles" in before
+
+    response = client.put(
+        "/api/meal-plan/slots",
+        json={"day_of_week": 2, "meal_type": "dinner", "recipe_id": recipes["Veggie tacos"]["id"]},
+    )
+    assert response.status_code == 200
+    after = grocery_names(client.get("/api/grocery-list").json())
+    assert "wheat noodles" not in after
+    assert "corn tortillas" in after
+
+
+def test_recipe_and_pantry_crud(client):
+    created = client.post(
+        "/api/recipes",
+        json={
+            "title": "Cucumber salad",
+            "estimated_cost": 3.5,
+            "tags": ["vegetarian"],
+            "ingredients": [
+                {"name": "cucumber", "quantity": 2, "unit": "count", "aisle": "Produce"}
+            ],
+        },
+    )
+    assert created.status_code == 201
+    recipe_id = created.json()["id"]
+    assert client.get(f"/api/recipes/{recipe_id}").json()["title"] == "Cucumber salad"
+
+    pantry = client.post(
+        "/api/pantry",
+        json={"name": "cucumber", "quantity": 1, "unit": "count", "aisle": "Produce"},
+    )
+    assert pantry.status_code == 201
+    item_id = pantry.json()["id"]
+    updated = client.patch(
+        f"/api/pantry/{item_id}",
+        json={"name": "cucumber", "quantity": 4, "unit": "count", "aisle": "Produce"},
+    )
+    assert updated.json()["quantity"] == 4
+    assert client.delete(f"/api/pantry/{item_id}").status_code == 204
+    assert client.delete(f"/api/recipes/{recipe_id}").status_code == 204
+
+
+def test_recipe_update_keeps_multiple_ingredients_and_details(client):
+    created = client.post(
+        "/api/recipes",
+        json={
+            "title": "Herb rice bowl",
+            "description": "Weeknight bowl",
+            "servings": 3,
+            "prep_minutes": 12,
+            "cook_minutes": 18,
+            "estimated_cost": 9.25,
+            "tags": ["vegetarian"],
+            "allergens": [],
+            "ingredients": [
+                {"name": "rice", "quantity": 1, "unit": "cup", "aisle": "Pantry", "vegetarian": True},
+                {"name": "spinach", "quantity": 4, "unit": "oz", "aisle": "Produce", "vegetarian": True},
+            ],
+        },
+    )
+    assert created.status_code == 201
+    recipe_id = created.json()["id"]
+    updated = client.patch(
+        f"/api/recipes/{recipe_id}",
+        json={
+            "title": "Herb rice bowl",
+            "description": "Updated bowl",
+            "servings": 4,
+            "prep_minutes": 10,
+            "cook_minutes": 20,
+            "estimated_cost": 10.5,
+            "tags": ["vegetarian", "weeknight"],
+            "allergens": ["dairy"],
+            "ingredients": [
+                {"name": "rice", "quantity": 1.5, "unit": "cup", "aisle": "Pantry", "vegetarian": True},
+                {"name": "spinach", "quantity": 5, "unit": "oz", "aisle": "Produce", "vegetarian": True},
+                {"name": "feta", "quantity": 2, "unit": "oz", "aisle": "Dairy", "allergens": ["dairy"], "vegetarian": True},
+            ],
+        },
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["description"] == "Updated bowl"
+    assert body["estimated_cost"] == 10.5
+    assert body["prep_minutes"] == 10
+    assert len(body["ingredients"]) == 3
+    assert "dairy" in body["allergens"]
+
+
+def test_recipes_include_preparation_instructions(client):
+    recipes = client.get("/api/recipes").json()
+    salmon = next(recipe for recipe in recipes if recipe["title"] == "Sheet-pan salmon")
+    assert "425" in salmon["instructions"]
+
+
+def test_meal_plan_history_lists_previous_weeks(client):
+    history = client.get("/api/meal-plan/history").json()
+    assert len(history["weeks"]) >= 2
+    current = client.get("/api/meal-plan").json()["week_start"]
+    assert all(week["week_start"] < current for week in history["weeks"])
+    dinners = [
+        slot
+        for slot in history["weeks"][0]["slots"]
+        if slot["meal_type"] == "dinner" and slot["recipe_title"]
+    ]
+    assert dinners
+
+
+def test_grocery_list_includes_approximate_item_costs(client):
+    grocery = client.get("/api/grocery-list").json()
+    assert grocery["estimated_total"] > 0
+    first_item = grocery["aisles"][0]["items"][0]
+    assert first_item["estimated_cost"] > 0
+
+
+def test_deleting_a_planned_recipe_clears_the_meal_slot(client):
+    recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
+    peanut_id = recipes["Peanut noodles"]["id"]
+    deleted = client.delete(f"/api/recipes/{peanut_id}")
+    assert deleted.status_code == 204
+    plan = client.get("/api/meal-plan").json()
+    wednesday = next(
+        slot for slot in plan["slots"] if slot["day_of_week"] == 2 and slot["meal_type"] == "dinner"
+    )
+    assert wednesday["recipe_id"] is None
