@@ -98,6 +98,7 @@ class MealSlotIn(BaseModel):
     day_of_week: int = Field(ge=0, le=6)
     meal_type: str
     recipe_id: int | None = None
+    week_start: date | None = None
 
 
 class GroceryLineOut(BaseModel):
@@ -132,11 +133,17 @@ class RecipeImportIn(BaseModel):
     url: str
 
 
+class MealSuggestIn(BaseModel):
+    style: str = "budget"
+    use_ai: bool | None = None
+
+
 class MealSuggestionOut(BaseModel):
     title: str
     estimated_cost: float
     reason: str
     recipe_id: int | None = None
+    source_url: str | None = None
 
 
 class MealSuggestionsOut(BaseModel):

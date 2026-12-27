@@ -207,6 +207,96 @@ def test_pantry_prices_require_a_saved_store(client):
     assert response.status_code == 400
 
 
+def test_future_week_can_be_planned_separately_from_current_week(client):
+    from datetime import date, timedelta
+
+    recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
+    current = date.fromisoformat(client.get("/api/meal-plan").json()["week_start"])
+    future = (current + timedelta(days=7)).isoformat()
+
+    future_plan = client.get("/api/meal-plan", params={"week_start": future})
+    assert future_plan.status_code == 200
+    assert future_plan.json()["week_start"] == future
+    assert all(slot["recipe_id"] is None for slot in future_plan.json()["slots"])
+
+    assigned = client.put(
+        "/api/meal-plan/slots",
+        json={
+            "day_of_week": 0,
+            "meal_type": "dinner",
+            "recipe_id": recipes["Veggie tacos"]["id"],
+            "week_start": future,
+        },
+    )
+    assert assigned.status_code == 200
+    monday = next(
+        slot
+        for slot in assigned.json()["slots"]
+        if slot["day_of_week"] == 0 and slot["meal_type"] == "dinner"
+    )
+    assert monday["recipe_title"] == "Veggie tacos"
+
+    current_plan = client.get("/api/meal-plan").json()
+    current_monday = next(
+        slot
+        for slot in current_plan["slots"]
+        if slot["day_of_week"] == 0 and slot["meal_type"] == "dinner"
+    )
+    assert current_monday["recipe_title"] == "Sheet-pan salmon"
+
+    future_grocery = client.get("/api/grocery-list", params={"week_start": future}).json()
+    assert future_grocery["week_start"] == future
+    names = grocery_names(future_grocery)
+    assert "corn tortillas" in names
+    assert "salmon fillets" not in names
+
+    history = client.get("/api/meal-plan/history").json()
+    assert all(week["week_start"] < current.isoformat() for week in history["weeks"])
+
+
+def test_parallel_first_load_of_a_new_week_succeeds(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date, timedelta
+
+    current = date.fromisoformat(client.get("/api/meal-plan").json()["week_start"])
+    future = (current + timedelta(days=21)).isoformat()
+
+    def load_plan():
+        return client.get("/api/meal-plan", params={"week_start": future})
+
+    def load_grocery():
+        return client.get("/api/grocery-list", params={"week_start": future})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        plan_future = pool.submit(load_plan)
+        grocery_future = pool.submit(load_grocery)
+        plan = plan_future.result()
+        grocery = grocery_future.result()
+
+    assert plan.status_code == 200
+    assert grocery.status_code == 200
+    assert plan.json()["week_start"] == future
+    assert grocery.json()["week_start"] == future
+
+
+def test_past_weeks_cannot_be_replanned(client):
+    from datetime import date, timedelta
+
+    recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
+    current = date.fromisoformat(client.get("/api/meal-plan").json()["week_start"])
+    past = (current - timedelta(days=7)).isoformat()
+    response = client.put(
+        "/api/meal-plan/slots",
+        json={
+            "day_of_week": 0,
+            "meal_type": "dinner",
+            "recipe_id": recipes["Veggie tacos"]["id"],
+            "week_start": past,
+        },
+    )
+    assert response.status_code == 400
+
+
 def test_deleting_a_planned_recipe_clears_the_meal_slot(client):
     recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
     peanut_id = recipes["Peanut noodles"]["id"]

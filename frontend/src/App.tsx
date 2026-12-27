@@ -79,6 +79,23 @@ function isPastDay(weekStart: string, dayIndex: number) {
   return slotDate < today;
 }
 
+function shiftWeek(weekStart: string, weeks: number) {
+  const [year, month, day] = weekStart.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + weeks * 7));
+  return next.toISOString().slice(0, 10);
+}
+
+function upcomingWeeks(currentWeek: string, count = 8) {
+  return Array.from({ length: count }, (_, index) => shiftWeek(currentWeek, index));
+}
+
+const SUGGESTION_BUTTONS = [
+  { style: "budget", label: "Suggest budget-friendly meals", icon: "fa-lightbulb" },
+  { style: "kid_friendly", label: "Suggest kid-friendly meals", icon: "fa-child" },
+  { style: "elegant", label: "Suggest elegant meals", icon: "fa-gem" },
+  { style: "festive", label: "Suggest festive meals", icon: "fa-gift" },
+] as const;
+
 function recipeDietaryLabels(recipe: Recipe) {
   const allergens = new Set(recipe.allergens.map((item) => item.toLowerCase()));
   const labels: string[] = [];
@@ -124,6 +141,9 @@ export default function App() {
   const [cameraReady, setCameraReady] = useState(0);
   const [lookFade, setLookFade] = useState(false);
   const [historyWeek, setHistoryWeek] = useState("");
+  const [selectedWeek, setSelectedWeek] = useState("");
+  const [currentWeek, setCurrentWeek] = useState("");
+  const selectedWeekRef = useRef("");
   const [storeQuery, setStoreQuery] = useState("");
   const [storeResults, setStoreResults] = useState<GroceryStore[]>([]);
   const [pantryPrices, setPantryPrices] = useState<PantryPrices | null>(null);
@@ -141,15 +161,16 @@ export default function App() {
   );
 
   async function refresh() {
+    const week = selectedWeekRef.current || undefined;
     const [nextHousehold, nextFeatures, nextRecipes, nextPantry, nextPlan, nextHistory, nextGrocery] =
       await Promise.all([
         api.household(),
         api.features(),
         api.recipes(),
         api.pantry(),
-        api.mealPlan(),
+        api.mealPlan(week),
         api.mealPlanHistory(),
-        api.grocery(),
+        api.grocery(week),
       ]);
     setHousehold(nextHousehold);
     setFeatures(nextFeatures);
@@ -158,6 +179,11 @@ export default function App() {
     setPlan(nextPlan);
     setHistory(nextHistory);
     setGrocery(nextGrocery);
+    if (!selectedWeekRef.current) {
+      selectedWeekRef.current = nextPlan.week_start;
+      setSelectedWeek(nextPlan.week_start);
+      setCurrentWeek(nextPlan.week_start);
+    }
     if (!nextFeatures.foundry_enabled) setAiOn(false);
   }
 
@@ -425,7 +451,17 @@ export default function App() {
           <strong>Demo kitchen.</strong> Preferences, pantry counts, and a saved week live in the demo
           household. Reset restores the seeded data. Sign-in and family roles are a later slice.
         </div>
-        <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              selectedWeekRef.current = "";
+              setSelectedWeek("");
+              await api.resetDemo();
+            })
+          }
+        >
           Reset demo kitchen
         </button>
       </section>
@@ -462,18 +498,18 @@ export default function App() {
         <label className="check">
           <input
             type="checkbox"
-            checked={household.vegetarian}
-            onChange={(event) => toggleSetting("vegetarian", event.target.checked)}
-          />
-          Vegetarian
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
             checked={household.gluten_free}
             onChange={(event) => toggleSetting("gluten_free", event.target.checked)}
           />
           Gluten-free
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={household.vegetarian}
+            onChange={(event) => toggleSetting("vegetarian", event.target.checked)}
+          />
+          Vegetarian
         </label>
         <div className="budget-row">
           <label className="budget">
@@ -509,6 +545,25 @@ export default function App() {
             </div>
             <p className="muted">Assign breakfast, lunch, and dinner for each day.</p>
           </div>
+          <label className="week-picker no-print">
+            Week to plan
+            <select
+              value={selectedWeek || plan.week_start}
+              disabled={busy}
+              onChange={(event) => {
+                const week = event.target.value;
+                selectedWeekRef.current = week;
+                setSelectedWeek(week);
+                run(async () => undefined);
+              }}
+            >
+              {upcomingWeeks(currentWeek || plan.week_start).map((week) => (
+                <option key={week} value={week}>
+                  {week === (currentWeek || plan.week_start) ? `Current week · ${week}` : `Future week · ${week}`}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="week-grid">
             {DAYS.map((day, dayIndex) => {
               const pastDay = isPastDay(plan.week_start, dayIndex);
@@ -527,7 +582,7 @@ export default function App() {
                         onChange={(event) =>
                           run(async () => {
                             const value = event.target.value;
-                            await api.assignSlot(dayIndex, meal, value ? Number(value) : null);
+                            await api.assignSlot(dayIndex, meal, value ? Number(value) : null, plan.week_start);
                           })
                         }
                       >
@@ -660,7 +715,9 @@ export default function App() {
               <p className="kicker">Grocery list grouped by aisle</p>
             </div>
             <div>
-              <p className="muted">Built from the saved week, minus pantry counts, after dietary toggles.</p>
+              <p className="muted">
+                Built from the week of {grocery.week_start}, minus pantry counts, after dietary toggles.
+              </p>
               {aiEnabled ? (
                 <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
               ) : null}
@@ -717,7 +774,6 @@ export default function App() {
 
           <article className="ai-block">
             <p className="kicker">Recipe import</p>
-            <h3>Import a recipe from a URL</h3>
             <p className="muted">
               Foundry reads a public recipe page and saves a structured recipe. This stays unavailable
               while AI is off.
@@ -751,23 +807,28 @@ export default function App() {
 
           <article className="ai-block">
             <p className="kicker">Meal suggestions</p>
-            <h3>Suggest budget-friendly meals</h3>
             <p className="muted">
-              With AI on, Foundry suggests meals from the catalog and pantry. With AI off, the planner
-              falls back to the lowest-cost catalog recipes that match the current toggles.
+              With AI on, Foundry suggests meals from the web and from your recipe catalog that match
+              the options below. With AI off, the planner suggests recipes from the recipe catalog
+              alone that match the options below.
             </p>
-            <button
-              className="btn"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  setSuggestions(await api.suggestMeals());
-                })
-              }
-            >
-              <FaIcon name="fa-lightbulb" />
-              Suggest budget-friendly meals
-            </button>
+            <div className="suggest-actions">
+              {SUGGESTION_BUTTONS.map((item) => (
+                <button
+                  key={item.style}
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      setSuggestions(await api.suggestMeals(item.style, aiEnabled));
+                    })
+                  }
+                >
+                  <FaIcon name={item.icon} />
+                  {item.label}
+                </button>
+              ))}
+            </div>
             {suggestions ? (
               <div className="suggest-list">
                 <p className="kicker">
@@ -778,6 +839,7 @@ export default function App() {
                     <h3>{item.title}</h3>
                     <p>
                       ${item.estimated_cost.toFixed(2)} · {item.reason}
+                      {item.source_url ? ` · ${item.source_url}` : ""}
                     </p>
                   </article>
                 ))}
@@ -787,7 +849,6 @@ export default function App() {
 
           <article className="ai-block photo-scan" id="pantry-scan">
             <p className="kicker">Pantry photo scan</p>
-            <h3>Take or upload a pantry photo</h3>
             <p className="muted">
               Choose the camera or a file, preview the photo, then scan it. Foundry proposes editable
               pantry fields. This stays off until Foundry is configured and AI is on.
@@ -799,8 +860,7 @@ export default function App() {
           </article>
 
           <article className="ai-block">
-            <p className="kicker">Nearby grocery store</p>
-            <h3>Look up a store and price pantry items</h3>
+            <p className="kicker">Store selection and pricing</p>
             <p className="muted">
               Search for a nearby grocery store, save it as the household preference, then request
               approximate prices for the items currently in the pantry.
