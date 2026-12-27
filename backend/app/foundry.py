@@ -104,7 +104,9 @@ async def suggest_budget_meals(
     return [MealSuggestionOut.model_validate(item) for item in suggestions]
 
 
-async def scan_pantry_image(settings: Settings, image_bytes: bytes, content_type: str) -> list[PantryScanItem]:
+async def scan_pantry_image(
+    settings: Settings, image_bytes: bytes, content_type: str
+) -> tuple[list[PantryScanItem], str]:
     _require_foundry(settings)
     if content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise FoundryError("Pantry photos must be JPEG, PNG, or WebP.")
@@ -117,18 +119,20 @@ async def scan_pantry_image(settings: Settings, image_bytes: bytes, content_type
         settings,
         system=(
             "Identify grocery or pantry items in the photo. Return JSON only: "
-            '{"items":[{"name":"string","quantity":1,"unit":"count","aisle":"Produce","confidence":0.8}],'
+            '{"items":[{"name":"string","quantity":1,"unit":"jar","aisle":"Pantry","confidence":0.8}],'
             '"notes":"string"}. '
             "Aisles must be one of Produce, Meat & Seafood, Dairy, Bakery, Pantry, Frozen, Spices, Other. "
-            "Estimate quantity and unit when the package makes that clear. Skip non-food objects."
+            "Guess the item name and aisle. Set quantity and unit to the purchasable amount a shopper "
+            "would buy, such as 1 jar, 1 bottle, 12 eggs, or 3 count. Skip non-food objects."
         ),
         user=[
-            {"type": "text", "text": "List the pantry items visible in this photo."},
+            {"type": "text", "text": "Propose pantry entries for the items visible in this photo."},
             {"type": "image_url", "image_url": {"url": data_url}},
         ],
     )
     items = payload.get("items", []) if isinstance(payload, dict) else payload
-    return [PantryScanItem.model_validate(item) for item in items]
+    notes = payload.get("notes", "") if isinstance(payload, dict) else ""
+    return [PantryScanItem.model_validate(item) for item in items], str(notes or "")
 
 
 def local_budget_suggestions(
@@ -186,11 +190,14 @@ async def _chat_json(settings: Settings, system: str, user: str | list[dict[str,
         "response_format": {"type": "json_object"},
     }
     headers = {"api-key": settings.foundry_api_key, "Content-Type": "application/json"}
-    async with httpx.AsyncClient(timeout=45.0) as client:
-        response = await client.post(url, headers=headers, json=body)
-        if response.status_code >= 400:
-            raise FoundryError(f"Foundry request failed with status {response.status_code}.")
-        data = response.json()
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.post(url, headers=headers, json=body)
+    except httpx.HTTPError as exc:
+        raise FoundryError("Foundry could not be reached.") from exc
+    if response.status_code >= 400:
+        raise FoundryError(f"Foundry request failed with status {response.status_code}.")
+    data = response.json()
     try:
         content = data["choices"][0]["message"]["content"]
         return json.loads(content)

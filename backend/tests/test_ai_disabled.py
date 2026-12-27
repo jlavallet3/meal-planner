@@ -30,6 +30,32 @@ def test_planner_works_with_ai_disabled(client):
     assert all(item["recipe_id"] for item in body["suggestions"])
 
 
+def test_scan_pantry_returns_editable_purchasable_fields(client, monkeypatch):
+    from app.schemas import PantryScanItem
+
+    async def fake_scan(_settings, _image_bytes, _content_type):
+        return (
+            [PantryScanItem(name="olive oil", quantity=1, unit="bottle", aisle="Pantry", confidence=0.91)],
+            "Review the proposed pantry fields.",
+        )
+
+    monkeypatch.setattr("app.main.scan_pantry_image", fake_scan)
+    response = client.post(
+        "/api/ai/scan-pantry",
+        files={"photo": ("pantry.jpg", b"fake-image", "image/jpeg")},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"][0] == {
+        "name": "olive oil",
+        "quantity": 1,
+        "unit": "bottle",
+        "aisle": "Pantry",
+        "confidence": 0.91,
+    }
+    assert "Review" in body["notes"]
+
+
 def test_demo_reset_restores_seeded_week(client):
     recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
     client.put(

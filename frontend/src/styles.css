@@ -323,8 +323,97 @@ select {
   display: grid;
   gap: 0.55rem;
   margin-top: 1.1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card-fill);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.app.look-fade {
+  animation: look-fade 320ms ease;
+}
+
+@keyframes look-fade {
+  from {
+    opacity: 0.78;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.constraints-heading {
+  flex: 1 0 100%;
+}
+
+.constraints-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.recipe-card header {
+  align-items: center;
+}
+
+.recipe-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.history-picker {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 18rem;
+}
+
+.history-day {
+  margin: 0.55rem 0 0;
+}
+
+.history-day strong {
+  display: block;
+}
+
+.photo-dialog {
+  width: min(36rem, 100%);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.photo-choice,
+.scan-edit-row {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.scan-edit-row {
+  grid-template-columns: minmax(0, 1.6fr) 5.5rem 6.5rem minmax(0, 1.2fr);
+  align-items: end;
+}
+
+.camera-live,
+.photo-preview {
+  width: min(100%, 420px);
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+  background: #1d1814;
+}
+
+.scan-edit-row input,
+.scan-edit-row select,
+.history-picker select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--paper-2);
+  color: var(--ink);
+  padding: 0.4rem 0.55rem;
 }
 
 .kitchen-ai .btn,
@@ -382,6 +471,7 @@ select {
 .print-preview-mode .recipe-card,
 .print-preview-mode .history-card,
 .print-preview-mode .instructions,
+.print-preview-mode .ai-block,
 .print-preview-mode .print-preview-bar {
   background: white;
   color: #17191e;
@@ -624,11 +714,6 @@ td {
   width: fit-content;
 }
 
-.photo-preview {
-  max-width: min(100%, 280px);
-  border-radius: 0.8rem;
-  border: 1px solid var(--line);
-}
 
 .modal-backdrop {
   position: fixed;
@@ -656,9 +741,17 @@ td {
 @media (max-width: 720px) {
   .topbar,
   .section-head,
-  .recipe-card header,
   .ingredient-row {
     flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recipe-card header {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .scan-edit-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -742,7 +835,8 @@ td {
   .recipe-card,
   .suggest-card,
   .history-card,
-  .instructions {
+  .instructions,
+  .ai-block {
     box-shadow: none;
     background: white;
     color: #17191e;

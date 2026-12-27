@@ -9,7 +9,7 @@ Tracked by [lavallet.net issue #6](https://github.com/jlavallet3/lavallet.net/is
 - Recipes with description, price, prep/cook time, dietary tags, multiple ingredients, and preparation instructions
 - Confirmed recipe and pantry removal
 - A weekly meal plan with earlier-week history, pantry counts, and a grocery list grouped by aisle
-- Dietary toggles, including nut-free guest mode, that gray out conflicting meals and change the grocery list
+- Dietary toggles, including Nut-free, that turn off conflicting meals and change the grocery list
 - Print preview, then the printer dialog, for the current view or a kitchen packet
 - Demo Mode as the default: a pre-seeded sample kitchen in its own household row
 - Local SQLite persistence behind a data-access boundary that can later point at Azure SQL Database
@@ -54,7 +54,7 @@ On first start the API creates `backend/data/meal_planner.db` and seeds the demo
 
 Visitors land in Demo Mode. There is no account wall.
 
-The sample kitchen includes household preferences, pantry counts, ten recipes, and a saved week. Wednesday dinner is peanut noodles so **Nut-free guest mode** has a visible effect: that meal is flagged, and peanut butter drops off the grocery list.
+The sample kitchen includes household preferences, pantry counts, ten recipes, and a saved week. Wednesday dinner is peanut noodles so **Nut-free** has a visible effect: that meal is turned off, and peanut butter drops off the grocery list.
 
 **Reset demo kitchen** restores the seeded household. Demo writes stay on the demo household row. A separate family household row exists for later auth work and is not used by this UI.
 
@@ -67,7 +67,7 @@ The grocery list is generated from the saved week, then:
 3. Pantry quantities are subtracted
 4. Lines are grouped by aisle
 
-Toggles: nut-free guest mode, dairy-free, vegetarian, gluten-free.
+Toggles: Nut-free, dairy-free, vegetarian, gluten-free.
 
 ## AI features
 
@@ -87,7 +87,7 @@ When Foundry is off:
 - Pantry photo scan returns HTTP 503
 - Budget suggestions fall back to the lowest-cost catalog recipes that match the current toggles
 
-When Foundry is configured, **Kitchen AI → Take / Upload Photo** sends the image to Foundry. The API returns proposed items, and the UI adds them only after you confirm. The Pantry tab has a camera button that opens the same flow. Grocery lines also show an approximate cost while Foundry is enabled.
+When Foundry is configured, **Take / Upload Photo** opens a choice to use the camera or webcam, or to upload a file. The photo is previewed, **Scan photo** appears under that preview, and Foundry proposes editable pantry fields. **Place in pantry** saves them after review. The Pantry tab camera button opens the same flow. Grocery lines also show an approximate cost while Foundry is enabled. Meal plan history keeps the last five weeks and drops anything older.
 
 ## Data access and Azure SQL later
 

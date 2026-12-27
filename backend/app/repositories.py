@@ -13,6 +13,7 @@ from app.models import Household, MealPlan, MealSlot, PantryItem, Recipe, Recipe
 from app.schemas import DietarySettings, MealSlotIn, PantryItemIn, RecipeIn
 
 MEAL_TYPES = ("breakfast", "lunch", "dinner")
+HISTORY_WEEKS_KEPT = 5
 
 
 def monday_of(day: date | None = None) -> date:
@@ -153,11 +154,34 @@ def update_dietary_settings(db: Session, household: Household, payload: DietaryS
     return household
 
 
+def prune_meal_plan_history(db: Session, household_id: int, before: date | None = None) -> None:
+    cutoff = before or monday_of()
+    oldest_kept = cutoff - timedelta(days=7 * HISTORY_WEEKS_KEPT)
+    stale = list(
+        db.scalars(
+            select(MealPlan).where(
+                MealPlan.household_id == household_id,
+                MealPlan.week_start < oldest_kept,
+            )
+        )
+    )
+    for plan in stale:
+        db.delete(plan)
+    if stale:
+        db.commit()
+
+
 def list_meal_plan_history(db: Session, household_id: int, before: date | None = None) -> list[MealPlan]:
     cutoff = before or monday_of()
+    prune_meal_plan_history(db, household_id, cutoff)
+    oldest_kept = cutoff - timedelta(days=7 * HISTORY_WEEKS_KEPT)
     stmt = (
         select(MealPlan)
-        .where(MealPlan.household_id == household_id, MealPlan.week_start < cutoff)
+        .where(
+            MealPlan.household_id == household_id,
+            MealPlan.week_start < cutoff,
+            MealPlan.week_start >= oldest_kept,
+        )
         .options(selectinload(MealPlan.slots).selectinload(MealSlot.recipe).selectinload(Recipe.ingredients))
         .order_by(MealPlan.week_start.desc())
     )

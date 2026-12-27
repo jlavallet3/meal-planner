@@ -156,15 +156,26 @@ def test_recipes_include_preparation_instructions(client):
 
 def test_meal_plan_history_lists_previous_weeks(client):
     history = client.get("/api/meal-plan/history").json()
-    assert len(history["weeks"]) >= 2
+    assert len(history["weeks"]) == 5
     current = client.get("/api/meal-plan").json()["week_start"]
     assert all(week["week_start"] < current for week in history["weeks"])
-    dinners = [
-        slot
-        for slot in history["weeks"][0]["slots"]
-        if slot["meal_type"] == "dinner" and slot["recipe_title"]
-    ]
-    assert dinners
+    first_week = history["weeks"][0]["slots"]
+    assert any(slot["meal_type"] == "breakfast" and slot["recipe_title"] for slot in first_week)
+    assert any(slot["meal_type"] == "lunch" and slot["recipe_title"] for slot in first_week)
+    assert any(slot["meal_type"] == "dinner" and slot["recipe_title"] for slot in first_week)
+
+
+def test_meal_plan_history_drops_weeks_older_than_five(client):
+    from datetime import date, timedelta
+
+    current = date.fromisoformat(client.get("/api/meal-plan").json()["week_start"])
+    stale = (current - timedelta(days=7 * 6)).isoformat()
+    created = client.get("/api/meal-plan", params={"week_start": stale})
+    assert created.status_code == 200
+    history = client.get("/api/meal-plan/history").json()
+    starts = [week["week_start"] for week in history["weeks"]]
+    assert stale not in starts
+    assert len(starts) == 5
 
 
 def test_grocery_list_includes_approximate_item_costs(client):

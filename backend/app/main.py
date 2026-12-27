@@ -372,7 +372,7 @@ async def ai_suggest_meals(
 async def ai_scan_pantry(photo: UploadFile = File(...)) -> PantryScanOut:
     try:
         image_bytes = await photo.read()
-        items = await scan_pantry_image(
+        items, notes = await scan_pantry_image(
             get_settings(),
             image_bytes,
             photo.content_type or "application/octet-stream",
@@ -381,4 +381,7 @@ async def ai_scan_pantry(photo: UploadFile = File(...)) -> PantryScanOut:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except FoundryError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return PantryScanOut(items=items, notes="Review the detected items before adding them to the pantry.")
+    return PantryScanOut(
+        items=items,
+        notes=notes or "Review and edit the proposed pantry fields before placing them in the pantry.",
+    )

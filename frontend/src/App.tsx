@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type {
   FeatureFlags,
@@ -93,11 +93,20 @@ export default function App() {
   const [printPacket, setPrintPacket] = useState(false);
   const [printPreview, setPrintPreview] = useState<"view" | "packet" | null>(null);
   const [cameraHelp, setCameraHelp] = useState(false);
+  const [photoDialog, setPhotoDialog] = useState<"closed" | "choose" | "camera" | "preview">("closed");
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [detected, setDetected] = useState<PantryScanItem[]>([]);
   const [scanNotes, setScanNotes] = useState("");
+  const [scanError, setScanError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraReady, setCameraReady] = useState(0);
+  const [lookFade, setLookFade] = useState(false);
+  const [historyWeek, setHistoryWeek] = useState("");
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStream = useRef<MediaStream | null>(null);
+  const uploadInput = useRef<HTMLInputElement | null>(null);
   const [openInstructions, setOpenInstructions] = useState<Record<number, boolean>>({});
   const [aiOn, setAiOn] = useState(false);
   const [look, setLook] = useState<Look>(() => {
@@ -137,6 +146,16 @@ export default function App() {
     document.body.dataset.look = look;
     window.localStorage.setItem("meal-planner-look", look);
   }, [look]);
+
+  useEffect(() => {
+    if (!history?.weeks.length) {
+      setHistoryWeek("");
+      return;
+    }
+    if (!history.weeks.some((week) => week.week_start === historyWeek)) {
+      setHistoryWeek(history.weeks[0].week_start);
+    }
+  }, [history, historyWeek]);
 
   useEffect(() => {
     document.body.classList.toggle("print-preview-open", Boolean(printPreview));
@@ -197,19 +216,107 @@ export default function App() {
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
+  function stopCamera() {
+    cameraStream.current?.getTracks().forEach((track) => track.stop());
+    cameraStream.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+  }
+
+  function closePhotoDialog() {
+    stopCamera();
+    setPhotoDialog("closed");
+    setCameraError(null);
+    setDetected([]);
+    setScanNotes("");
+    setScanError(null);
+    setPhoto(null);
+  }
+
+  function openPhotoDialog() {
+    if (!features?.foundry_enabled || !aiOn) {
+      setCameraHelp(true);
+      return;
+    }
+    setCameraHelp(false);
+    setDetected([]);
+    setScanNotes("");
+    setScanError(null);
+    setPhoto(null);
+    setCameraError(null);
+    setPhotoDialog("choose");
+  }
+
+  function choosePhoto(file: File | null) {
+    if (!file) return;
+    stopCamera();
+    setPhoto(file);
+    setDetected([]);
+    setScanNotes("");
+    setScanError(null);
+    setPhotoDialog("preview");
+  }
+
+  async function startCamera() {
+    setCameraError(null);
+    setPhotoDialog("camera");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      cameraStream.current = stream;
+      setCameraReady((current) => current + 1);
+    } catch {
+      setCameraError("The camera or webcam is unavailable. Upload a photo from the file system instead.");
+    }
+  }
+
+  useEffect(() => {
+    if (photoDialog !== "camera" || !cameraStream.current || !videoRef.current) return;
+    videoRef.current.srcObject = cameraStream.current;
+    void videoRef.current.play();
+  }, [photoDialog, cameraReady]);
+
+  function captureCameraPhoto() {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) {
+      setCameraError("The camera preview is not ready yet.");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.drawImage(video, 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      choosePhoto(new File([blob], "pantry-camera.jpg", { type: "image/jpeg" }));
+    }, "image/jpeg", 0.92);
+  }
+
   async function scanPhoto() {
     if (!photo) return;
     setScanning(true);
-    setError(null);
+    setScanError(null);
     try {
       const result = await api.scanPantry(photo);
       setDetected(result.items);
       setScanNotes(result.notes);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not scan that photo.");
+      setScanError(err instanceof Error ? err.message : "Could not scan that photo.");
     } finally {
       setScanning(false);
     }
+  }
+
+  function updateDetected(index: number, patch: Partial<PantryScanItem>) {
+    setDetected((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+  }
+
+  function changeLook(next: Look) {
+    setLook(next);
+    setLookFade(true);
   }
 
   if (!household || !plan || !grocery || !features || !history) {
@@ -228,7 +335,10 @@ export default function App() {
   const aiEnabled = features.foundry_enabled && aiOn;
 
   return (
-    <div className={printPreview ? "app print-preview-mode" : "app"}>
+    <div
+      className={printPreview ? "app print-preview-mode" : lookFade ? "app look-fade" : "app"}
+      onAnimationEnd={() => setLookFade(false)}
+    >
       {printPreview ? (
         <div className="print-preview-bar">
           <div>
@@ -279,7 +389,7 @@ export default function App() {
           </button>
           <label className="look-switch">
             Look
-            <select value={look} onChange={(event) => setLook(event.target.value as Look)}>
+            <select value={look} onChange={(event) => changeLook(event.target.value as Look)}>
               {LOOKS.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
@@ -301,6 +411,9 @@ export default function App() {
         <div className="constraints-heading">
           <p className="kicker">Dietary toggles</p>
           <h2>Household constraints</h2>
+          <p className="muted constraints-note">
+            Meals that conflict with a toggle are turned off and drop out of the grocery list.
+          </p>
         </div>
         <label className="check">
           <input
@@ -308,7 +421,7 @@ export default function App() {
             checked={household.nut_free_guest_mode}
             onChange={(event) => toggleSetting("nut_free_guest_mode", event.target.checked)}
           />
-          Nut-free guest mode
+          Nut-free
         </label>
         <label className="check">
           <input
@@ -365,7 +478,7 @@ export default function App() {
               <p className="kicker">Week of {plan.week_start}</p>
               <h2>Saved meal plan</h2>
             </div>
-            <p className="muted">Meals that conflict with a toggle are grayed out and drop out of the grocery list.</p>
+            <p className="muted">Assign breakfast, lunch, and dinner for each day.</p>
           </div>
           <div className="week-grid">
             {DAYS.map((day, dayIndex) => (
@@ -408,20 +521,46 @@ export default function App() {
             <p className="kicker">Earlier weeks</p>
             <h3>Meal plan history</h3>
             {history.weeks.length ? (
-              history.weeks.map((week) => (
-                <article key={week.week_start} className="history-card">
-                  <h4>Week of {week.week_start}</h4>
-                  <ul>
-                    {week.slots
-                      .filter((slot) => slot.recipe_title)
-                      .map((slot) => (
-                        <li key={`${week.week_start}-${slot.day_of_week}-${slot.meal_type}`}>
-                          {DAYS[slot.day_of_week]} {slot.meal_type}: {slot.recipe_title}
-                        </li>
-                      ))}
-                  </ul>
-                </article>
-              ))
+              <>
+                <label className="history-picker">
+                  Week
+                  <select value={historyWeek} onChange={(event) => setHistoryWeek(event.target.value)}>
+                    {history.weeks.map((week) => (
+                      <option key={week.week_start} value={week.week_start}>
+                        Week of {week.week_start}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {history.weeks
+                  .filter((week) => week.week_start === historyWeek)
+                  .map((week) => (
+                    <article key={week.week_start} className="history-card">
+                      <h4>Week of {week.week_start}</h4>
+                      {DAYS.map((day, dayIndex) => {
+                        const meals = MEALS.map((meal) =>
+                          week.slots.find(
+                            (slot) =>
+                              slot.day_of_week === dayIndex && slot.meal_type === meal && slot.recipe_title,
+                          ),
+                        ).filter((slot): slot is NonNullable<typeof slot> => Boolean(slot));
+                        if (!meals.length) return null;
+                        return (
+                          <div key={`${week.week_start}-${day}`} className="history-day">
+                            <strong>{day}</strong>
+                            <ul>
+                              {meals.map((slot) => (
+                                <li key={`${week.week_start}-${slot.day_of_week}-${slot.meal_type}`}>
+                                  {slot.meal_type}: {slot.recipe_title}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </article>
+                  ))}
+              </>
             ) : (
               <p className="muted">No earlier weeks are saved yet.</p>
             )}
@@ -471,7 +610,7 @@ export default function App() {
               },
             })
           }
-          onCamera={() => setCameraHelp(true)}
+          onCamera={openPhotoDialog}
         />
       ) : null}
 
@@ -613,59 +752,13 @@ export default function App() {
             <p className="kicker">Pantry photo scan</p>
             <h3>Take or upload a pantry photo</h3>
             <p className="muted">
-              Foundry proposes names, quantities, and aisles. You confirm before anything is added.
-              This stays off until Foundry is configured and AI is on.
+              Choose the camera or a file, preview the photo, then scan it. Foundry proposes editable
+              pantry fields. This stays off until Foundry is configured and AI is on.
             </p>
-            <label className={aiEnabled ? "btn" : "btn is-disabled"}>
+            <button className="btn" disabled={!aiEnabled} onClick={openPhotoDialog}>
               <FaIcon name="fa-camera" />
               Take / Upload Photo
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                hidden
-                disabled={!aiEnabled}
-                onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
-              />
-            </label>
-            <button className="btn" disabled={!aiEnabled || !photo || scanning} onClick={scanPhoto}>
-              <FaIcon name="fa-magnifying-glass" />
-              {scanning ? "Scanning…" : "Scan photo"}
             </button>
-            {photoPreview ? <img className="photo-preview" src={photoPreview} alt="Pantry photo preview" /> : null}
-            {detected.length ? (
-              <div className="scan-results">
-                <p className="muted">{scanNotes}</p>
-                <ul>
-                  {detected.map((item, index) => (
-                    <li key={`${item.name}-${index}`}>
-                      {item.quantity} {item.unit} {item.name} · {item.aisle}
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  className="btn"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      for (const item of detected) {
-                        await api.createPantry({
-                          name: item.name,
-                          quantity: item.quantity,
-                          unit: item.unit,
-                          aisle: item.aisle,
-                        });
-                      }
-                      setDetected([]);
-                      setPhoto(null);
-                    })
-                  }
-                >
-                  <FaIcon name="fa-plus" />
-                  Add detected items
-                </button>
-              </div>
-            ) : null}
           </article>
         </section>
       ) : null}
@@ -676,10 +769,10 @@ export default function App() {
             <h2 id="camera-help-title">Take / Upload Photo</h2>
             <p>
               Use this to photograph pantry shelves or upload a picture. Foundry reads the photo and
-              proposes items, quantities, and aisles. You review the list before anything is added.
+              proposes editable pantry fields. You review them before placing anything in the pantry.
             </p>
             {features.foundry_enabled ? (
-              <p>Foundry is configured, so you can continue on the Kitchen AI tab.</p>
+              <p>Foundry is configured. Turn AI on, then choose the camera or a file.</p>
             ) : (
               <p>
                 This stays unavailable while Foundry is disabled. The planner does not send photos to a
@@ -698,6 +791,132 @@ export default function App() {
                 }}
               >
                 Open Kitchen AI
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {photoDialog !== "closed" ? (
+        <div className="modal-backdrop no-print" role="presentation">
+          <div className="modal photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photo-dialog-title">
+            <h2 id="photo-dialog-title">Take / Upload Photo</h2>
+            {photoDialog === "choose" ? (
+              <>
+                <p>Take a photo with the camera or webcam, or upload a photo from the file system.</p>
+                <div className="photo-choice">
+                  <button className="btn" onClick={() => void startCamera()}>
+                    <FaIcon name="fa-camera" />
+                    Take photo
+                  </button>
+                  <button className="btn" onClick={() => uploadInput.current?.click()}>
+                    <FaIcon name="fa-upload" />
+                    Upload photo
+                  </button>
+                  <input
+                    ref={uploadInput}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(event) => choosePhoto(event.target.files?.[0] ?? null)}
+                  />
+                </div>
+              </>
+            ) : null}
+            {photoDialog === "camera" ? (
+              <>
+                <video ref={videoRef} className="camera-live" autoPlay playsInline muted />
+                {cameraError ? <p className="error">{cameraError}</p> : null}
+                <div className="top-actions">
+                  <button className="btn" onClick={() => { stopCamera(); setPhotoDialog("choose"); }}>
+                    Back
+                  </button>
+                  <button className="btn btn-solid" onClick={captureCameraPhoto} disabled={Boolean(cameraError)}>
+                    Capture photo
+                  </button>
+                </div>
+              </>
+            ) : null}
+            {photoDialog === "preview" ? (
+              <>
+                {photoPreview ? <img className="photo-preview" src={photoPreview} alt="Pantry photo preview" /> : null}
+                <button className="btn" disabled={!aiEnabled || !photo || scanning} onClick={() => void scanPhoto()}>
+                  <FaIcon name="fa-magnifying-glass" />
+                  {scanning ? "Scanning…" : "Scan photo"}
+                </button>
+                {!aiEnabled ? (
+                  <p className="muted">Turn AI on to scan this photo with Foundry.</p>
+                ) : null}
+                {scanError ? <p className="error">{scanError}</p> : null}
+                {detected.length ? (
+                  <div className="scan-results">
+                    <p className="muted">{scanNotes}</p>
+                    {detected.map((item, index) => (
+                      <div key={`scan-${index}`} className="scan-edit-row">
+                        <label>
+                          Item
+                          <input
+                            value={item.name}
+                            onChange={(event) => updateDetected(index, { name: event.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Quantity
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.5}
+                            value={item.quantity}
+                            onChange={(event) => updateDetected(index, { quantity: Number(event.target.value) })}
+                          />
+                        </label>
+                        <label>
+                          Unit
+                          <input
+                            value={item.unit}
+                            onChange={(event) => updateDetected(index, { unit: event.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Aisle
+                          <select
+                            value={item.aisle}
+                            onChange={(event) => updateDetected(index, { aisle: event.target.value })}
+                          >
+                            {AISLES.map((aisle) => (
+                              <option key={aisle}>{aisle}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    ))}
+                    <button
+                      className="btn btn-solid"
+                      disabled={busy || detected.some((item) => !item.name.trim())}
+                      onClick={() =>
+                        run(async () => {
+                          for (const item of detected) {
+                            await api.createPantry({
+                              name: item.name,
+                              quantity: item.quantity,
+                              unit: item.unit,
+                              aisle: item.aisle,
+                            });
+                          }
+                          closePhotoDialog();
+                          setTab("Pantry");
+                        })
+                      }
+                    >
+                      Place in pantry
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+            <div className="top-actions">
+              <button className="btn" onClick={closePhotoDialog}>
+                Close
               </button>
             </div>
           </div>
@@ -1002,7 +1221,7 @@ function RecipesPanel({
           >
             <header>
               <h3>{recipe.title}</h3>
-              <div className="top-actions no-print">
+              <div className="recipe-actions no-print">
                 <button
                   className="btn icon-btn"
                   onClick={() => startEdit(recipe)}
@@ -1092,7 +1311,7 @@ function PantryPanel({
           <p className="kicker">On hand</p>
           <h2>Pantry</h2>
         </div>
-        <p className="muted">Grocery quantities drop when the pantry already covers a line.</p>
+        <p className="muted">Grocery quantities decrease when the pantry already contains an item.</p>
       </div>
       <form
         className="pantry-form no-print"
