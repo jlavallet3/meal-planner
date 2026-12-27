@@ -713,7 +713,7 @@ export default function App() {
           <div className="section-head grocery-head">
             <div>
               <p className="kicker">
-                Grocery list grouped by aisle{" "}
+                Grocery list{" "}
                 {grocery.week_start === (currentWeek || grocery.week_start)
                   ? "for the current week"
                   : `for future week ${grocery.week_start}`}
@@ -721,7 +721,8 @@ export default function App() {
             </div>
             <div>
               <p className="muted">
-                Built from the week of {grocery.week_start}, minus pantry counts, after dietary toggles.
+                Grouped by aisle. Built from the week of {grocery.week_start}, minus pantry counts, after
+                dietary toggles.
               </p>
               {aiEnabled ? (
                 <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
@@ -1597,33 +1598,35 @@ function PantryPanel({
             <option key={item}>{item}</option>
           ))}
         </select>
-        <button
-          className="btn icon-btn"
-          disabled={busy}
-          aria-label="Add item"
-          title="Add item"
-        >
-          <FaIcon name="fa-plus" />
-        </button>
-        <button
-          type="button"
-          className="btn icon-btn pantry-camera"
-          onClick={onCamera}
-          aria-label="Take or upload a pantry photo"
-          title="Take / upload photo"
-        >
-          <FaIcon name="fa-camera" />
-        </button>
-        <button
-          type="button"
-          className="btn icon-btn"
-          onClick={onPrices}
-          disabled={busy}
-          aria-label="Price pantry items at the preferred grocery store"
-          title="Price pantry items"
-        >
-          <FaIcon name="fa-tags" />
-        </button>
+        <div className="pantry-actions">
+          <button
+            className="btn icon-btn"
+            disabled={busy}
+            aria-label="Add item"
+            title="Add item"
+          >
+            <FaIcon name="fa-plus" />
+          </button>
+          <button
+            type="button"
+            className="btn icon-btn pantry-camera"
+            onClick={onCamera}
+            aria-label="Take or upload a pantry photo"
+            title="Take / upload photo"
+          >
+            <FaIcon name="fa-camera" />
+          </button>
+          <button
+            type="button"
+            className="btn icon-btn"
+            onClick={onPrices}
+            disabled={busy}
+            aria-label="Price pantry items at the preferred grocery store"
+            title="Price pantry items"
+          >
+            <FaIcon name="fa-tags" />
+          </button>
+        </div>
       </form>
       {prices ? (
         <div className="scan-results">
