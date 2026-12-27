@@ -214,9 +214,14 @@ def test_store_lookup_preference_and_pantry_prices(client):
     assert single_body["estimated_total"] == single_body["items"][0]["estimated_price"]
 
 
-def test_pantry_prices_require_a_saved_store(client):
+def test_pantry_prices_work_without_a_saved_store(client):
     response = client.post("/api/pantry/prices")
-    assert response.status_code == 400
+    assert response.status_code == 200
+    body = response.json()
+    assert body["store_name"] == "Approximate local prices"
+    assert body["estimated_total"] > 0
+    pantry = client.get("/api/pantry").json()
+    assert all(item["price"] > 0 for item in pantry)
 
 
 def test_setting_pantry_prices_updates_matching_grocery_costs(client):

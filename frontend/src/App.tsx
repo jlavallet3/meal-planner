@@ -421,13 +421,9 @@ export default function App() {
   }
 
   function confirmPriceAllPantry() {
-    if (!(household?.preferred_store_name || "").trim()) {
-      setError("Choose a nearby grocery store before requesting prices.");
-      return;
-    }
     setConfirm({
       title: "Price all pantry items?",
-      body: "This sets approximate prices on every item currently in the pantry at the saved grocery store. Those prices then update the grocery list and weekly budget.",
+      body: "This sets approximate prices on every item currently in the pantry. Those prices then update the grocery list and weekly budget.",
       confirmLabel: "Price all items",
       action: async () => {
         setPantryPrices(await api.pantryPrices());
@@ -997,8 +993,8 @@ export default function App() {
           <article className="ai-block">
             <p className="kicker">Store selection and pricing</p>
             <p className="muted">
-              Search for a nearby grocery store, save it as the household preference, then set
-              approximate prices on the items currently in the pantry.
+              Search for a nearby grocery store and save it as the household preference. Price
+              buttons set approximate pantry prices even when AI is off.
             </p>
             <form
               className="stack"
