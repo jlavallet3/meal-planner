@@ -156,9 +156,12 @@ export default function App() {
     const saved = window.localStorage.getItem("meal-planner-look");
     return saved === "mediterranean" || saved === "bakery" ? saved : "farmhouse";
   });
-  const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(
-    null,
-  );
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    body: string;
+    action: () => Promise<void>;
+    confirmLabel?: string;
+  } | null>(null);
 
   async function refresh() {
     const week = selectedWeekRef.current || undefined;
@@ -542,8 +545,8 @@ export default function App() {
           <div className="section-head">
             <div>
               <p className="kicker">Week of {plan.week_start}</p>
+              <p className="muted">Assign breakfast, lunch, and dinner for each day.</p>
             </div>
-            <p className="muted">Assign breakfast, lunch, and dinner for each day.</p>
           </div>
           <label className="week-picker no-print">
             Week to plan
@@ -698,9 +701,9 @@ export default function App() {
             })
           }
           onCamera={openPhotoDialog}
-          onPrices={() =>
+          onPrices={(itemId) =>
             run(async () => {
-              setPantryPrices(await api.pantryPrices());
+              setPantryPrices(await api.pantryPrices(itemId));
               setTab("Pantry");
             })
           }
@@ -929,8 +932,13 @@ export default function App() {
               className="btn"
               disabled={busy}
               onClick={() =>
-                run(async () => {
-                  setPantryPrices(await api.pantryPrices());
+                setConfirm({
+                  title: "Price all pantry items?",
+                  body: "This requests approximate prices for every item currently in the pantry at the saved grocery store.",
+                  confirmLabel: "Price all items",
+                  action: async () => {
+                    setPantryPrices(await api.pantryPrices());
+                  },
                 })
               }
             >
@@ -1134,7 +1142,7 @@ export default function App() {
                   })
                 }
               >
-                Confirm removal
+                {confirm.confirmLabel || "Confirm removal"}
               </button>
             </div>
           </div>
@@ -1351,18 +1359,7 @@ function RecipesPanel({
             ))}
           </div>
           <div className="ingredient-editor">
-            <div className="section-head">
-              <h3>Ingredients</h3>
-              <button
-                type="button"
-                className="btn icon-btn"
-                onClick={() => setDraft({ ...draft, ingredients: [...draft.ingredients, emptyIngredient()] })}
-                aria-label="Add ingredient"
-                title="Add ingredient"
-              >
-                <FaIcon name="fa-plus" />
-              </button>
-            </div>
+            <h3>Ingredients</h3>
             {draft.ingredients.map((item, index) => (
               <div key={index} className="ingredient-block">
                 <label className="check">
@@ -1440,21 +1437,34 @@ function RecipesPanel({
                   />
                   Veg
                 </label>
-                <button
-                  type="button"
-                  className="btn icon-btn"
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      ingredients: draft.ingredients.filter((_, itemIndex) => itemIndex !== index),
-                    })
-                  }
-                  disabled={draft.ingredients.length === 1}
-                  aria-label="Remove ingredient"
-                  title="Remove ingredient"
-                >
-                  <FaIcon name="fa-trash-can" />
-                </button>
+                <div className="ingredient-actions">
+                  <button
+                    type="button"
+                    className="btn icon-btn"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        ingredients: draft.ingredients.filter((_, itemIndex) => itemIndex !== index),
+                      })
+                    }
+                    disabled={draft.ingredients.length === 1}
+                    aria-label="Remove ingredient"
+                    title="Remove ingredient"
+                  >
+                    <FaIcon name="fa-trash-can" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn icon-btn"
+                    onClick={() =>
+                      setDraft({ ...draft, ingredients: [...draft.ingredients, emptyIngredient()] })
+                    }
+                    aria-label="Add ingredient"
+                    title="Add ingredient"
+                  >
+                    <FaIcon name="fa-plus" />
+                  </button>
+                </div>
               </div>
               </div>
             ))}
@@ -1560,53 +1570,64 @@ function PantryPanel({
   onUpdate: (id: number, payload: Omit<PantryItem, "id">) => void;
   onDelete: (item: PantryItem) => void;
   onCamera: () => void;
-  onPrices: () => void;
+  onPrices: (itemId: number) => void;
   prices: PantryPrices | null;
 }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState("count");
   const [aisle, setAisle] = useState("Pantry");
+  const [adding, setAdding] = useState(false);
+
+  function resetDraft() {
+    setName("");
+    setQuantity(1);
+    setUnit("count");
+    setAisle("Pantry");
+    setAdding(false);
+  }
 
   return (
     <section className="panel print-section">
       <div className="section-head">
         <div>
           <p className="kicker">Pantry items on hand</p>
+          <p className="muted">Grocery quantities decrease when the pantry already contains an item.</p>
         </div>
-        <p className="muted">Grocery quantities decrease when the pantry already contains an item.</p>
-      </div>
-      <form
-        className="pantry-form no-print"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onCreate({ name, quantity, unit, aisle });
-          setName("");
-        }}
-      >
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Item" required />
-        <input
-          type="number"
-          min={0}
-          step={0.5}
-          value={quantity}
-          onChange={(event) => setQuantity(Number(event.target.value))}
-        />
-        <input value={unit} onChange={(event) => setUnit(event.target.value)} />
-        <select value={aisle} onChange={(event) => setAisle(event.target.value)}>
-          {AISLES.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
-        </select>
-        <div className="pantry-actions">
-          <button
-            className="btn icon-btn"
-            disabled={busy}
-            aria-label="Add item"
-            title="Add item"
-          >
-            <FaIcon name="fa-plus" />
-          </button>
+        <div className="pantry-actions no-print">
+          {adding ? (
+            <>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={resetDraft}
+                aria-label="Cancel"
+                title="Cancel"
+              >
+                <FaIcon name="fa-xmark" />
+              </button>
+              <button
+                type="submit"
+                form="pantry-form"
+                className="btn icon-btn"
+                disabled={busy}
+                aria-label="Save item"
+                title="Save item"
+              >
+                <FaIcon name="fa-floppy-disk" />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn icon-btn"
+              onClick={() => setAdding(true)}
+              aria-label="Add item"
+              title="Add item"
+            >
+              <FaIcon name="fa-plus" />
+            </button>
+          )}
           <button
             type="button"
             className="btn icon-btn pantry-camera"
@@ -1616,23 +1637,44 @@ function PantryPanel({
           >
             <FaIcon name="fa-camera" />
           </button>
-          <button
-            type="button"
-            className="btn icon-btn"
-            onClick={onPrices}
-            disabled={busy}
-            aria-label="Price pantry items at the preferred grocery store"
-            title="Price pantry items"
-          >
-            <FaIcon name="fa-tags" />
-          </button>
         </div>
-      </form>
+      </div>
+      {adding ? (
+        <form
+          id="pantry-form"
+          className="pantry-form no-print"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onCreate({ name, quantity, unit, aisle });
+            resetDraft();
+          }}
+        >
+          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Item" required />
+          <input
+            type="number"
+            min={0}
+            step={0.5}
+            value={quantity}
+            onChange={(event) => setQuantity(Number(event.target.value))}
+          />
+          <input value={unit} onChange={(event) => setUnit(event.target.value)} />
+          <select value={aisle} onChange={(event) => setAisle(event.target.value)}>
+            {AISLES.map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+        </form>
+      ) : null}
       {prices ? (
         <div className="scan-results">
           <p className="muted">
-            Approximate pantry total at {prices.store_name}
-            {prices.store_location ? ` · ${prices.store_location}` : ""}: ${prices.estimated_total.toFixed(2)}
+            {prices.items.length === 1
+              ? `Approximate price at ${prices.store_name}${
+                  prices.store_location ? ` · ${prices.store_location}` : ""
+                }: ${prices.estimated_total.toFixed(2)}`
+              : `Approximate pantry total at ${prices.store_name}${
+                  prices.store_location ? ` · ${prices.store_location}` : ""
+                }: ${prices.estimated_total.toFixed(2)}`}
           </p>
           <ul>
             {prices.items.map((item) => (
@@ -1676,14 +1718,26 @@ function PantryPanel({
                 </td>
                 <td>{item.aisle}</td>
                 <td className="no-print">
-                  <button
-                    className="btn icon-btn"
-                    onClick={() => onDelete(item)}
-                    aria-label={`Remove ${item.name}`}
-                    title="Remove"
-                  >
-                    <FaIcon name="fa-trash-can" />
-                  </button>
+                  <div className="pantry-actions">
+                    <button
+                      type="button"
+                      className="btn icon-btn"
+                      onClick={() => onPrices(item.id)}
+                      disabled={busy}
+                      aria-label={`Price ${item.name}`}
+                      title={`Price ${item.name}`}
+                    >
+                      <FaIcon name="fa-tags" />
+                    </button>
+                    <button
+                      className="btn icon-btn"
+                      onClick={() => onDelete(item)}
+                      aria-label={`Remove ${item.name}`}
+                      title="Remove"
+                    >
+                      <FaIcon name="fa-trash-can" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
