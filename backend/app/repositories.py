@@ -130,7 +130,10 @@ def create_pantry_item(db: Session, household_id: int, payload: PantryItemIn) ->
 
 
 def update_pantry_item(db: Session, item: PantryItem, payload: PantryItemIn) -> PantryItem:
-    for key, value in payload.model_dump().items():
+    data = payload.model_dump()
+    if data["quantity"] != item.quantity and item.quantity > 0 and data["price"] == item.price:
+        data["price"] = round(item.price * data["quantity"] / item.quantity, 2)
+    for key, value in data.items():
         setattr(item, key, value)
     db.commit()
     db.refresh(item)

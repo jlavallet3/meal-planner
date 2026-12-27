@@ -50,7 +50,9 @@ export const api = {
   lookupStores: (query: string) =>
     request<GroceryStore[]>(`/api/grocery-stores?q=${encodeURIComponent(query)}`),
   pantryPrices: (itemId?: number) =>
-    request<PantryPrices>(itemId ? `/api/pantry/prices?item_id=${itemId}` : "/api/pantry/prices"),
+    request<PantryPrices>(itemId ? `/api/pantry/prices?item_id=${itemId}` : "/api/pantry/prices", {
+      method: "POST",
+    }),
   recipes: () => request<Recipe[]>("/api/recipes"),
   createRecipe: (payload: RecipeDraft) =>
     request<Recipe>("/api/recipes", { method: "POST", body: JSON.stringify(payload) }),

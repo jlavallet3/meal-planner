@@ -39,16 +39,25 @@ def lookup_stores(query: str) -> list[GroceryStoreOut]:
     ]
 
 
+def estimate_item_price(item: PantryItem) -> float:
+    unit_price = UNIT_PRICES.get(item.unit.lower(), 1.5)
+    return round(unit_price * item.quantity, 2)
+
+
 def estimate_pantry_prices(household: Household, items: list[PantryItem]) -> PantryPriceOut:
     priced = []
     for item in items:
-        unit_price = UNIT_PRICES.get(item.unit.lower(), 1.5)
+        previous_price = round(item.price or 0.0, 2)
+        new_price = estimate_item_price(item)
+        item.price = new_price
         priced.append(
             PantryPriceItem(
+                id=item.id,
                 name=item.name,
                 quantity=item.quantity,
                 unit=item.unit,
-                estimated_price=round(unit_price * item.quantity, 2),
+                previous_price=previous_price,
+                estimated_price=new_price,
             )
         )
     return PantryPriceOut(
