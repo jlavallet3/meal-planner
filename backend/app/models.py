@@ -76,6 +76,7 @@ class PantryItem(Base):
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
     unit: Mapped[str] = mapped_column(String(32), default="count")
     aisle: Mapped[str] = mapped_column(String(64), default="Other")
+    price: Mapped[float] = mapped_column(Float, default=0.0)
 
     household: Mapped[Household] = relationship(back_populates="pantry_items")
 
