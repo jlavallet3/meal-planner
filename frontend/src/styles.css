@@ -162,8 +162,8 @@ h3 {
 .kicker {
   margin: 0 0 0.35rem;
   font-family: var(--mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
+  font-size: 1.125rem;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--signal);
 }
@@ -176,6 +176,12 @@ h3 {
 td,
 th {
   color: var(--muted);
+}
+
+.muted,
+.lede,
+.notice {
+  margin: 0;
 }
 
 .panel {
@@ -444,6 +450,17 @@ select {
   width: fit-content;
 }
 
+.kitchen-ai .stack,
+.kitchen-ai .photo-scan,
+.kitchen-ai .scan-results {
+  margin: 0;
+}
+
+.ai-toggle {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .ai-toggle.is-on {
   border-color: color-mix(in srgb, var(--good) 50%, var(--line));
   color: var(--good);
@@ -687,6 +704,11 @@ td input {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
+  align-items: flex-start;
+}
+
+.grocery-head {
+  flex-direction: column;
   align-items: flex-start;
 }
 
