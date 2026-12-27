@@ -200,6 +200,14 @@ def test_store_lookup_preference_and_pantry_prices(client):
     assert body["store_name"] == stores[0]["name"]
     assert body["estimated_total"] > 0
     assert body["items"]
+    pantry = client.get("/api/pantry").json()
+    rice = next(item for item in pantry if item["name"] == "rice")
+    single = client.get("/api/pantry/prices", params={"item_id": rice["id"]})
+    assert single.status_code == 200
+    single_body = single.json()
+    assert len(single_body["items"]) == 1
+    assert single_body["items"][0]["name"] == "rice"
+    assert single_body["estimated_total"] == single_body["items"][0]["estimated_price"]
 
 
 def test_pantry_prices_require_a_saved_store(client):
