@@ -138,6 +138,11 @@ export default function App() {
     window.localStorage.setItem("meal-planner-look", look);
   }, [look]);
 
+  useEffect(() => {
+    document.body.classList.toggle("print-preview-open", Boolean(printPreview));
+    return () => document.body.classList.remove("print-preview-open");
+  }, [printPreview]);
+
   const slotsByDay = useMemo(() => {
     const map = new Map<string, MealPlan["slots"][number]>();
     plan?.slots.forEach((slot) => map.set(`${slot.day_of_week}-${slot.meal_type}`, slot));

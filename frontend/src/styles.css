@@ -5,8 +5,8 @@ body[data-look="farmhouse"] {
   --paper-2: #fffaf2;
   --panel: #fffdf8;
   --ink: #3c2f24;
-  --muted: #6d5c4d;
-  --faint: #6a5848;
+  --muted: #534538;
+  --faint: #534538;
   --line: rgba(60, 47, 36, 0.16);
   --signal: #4f6b45;
   --copper: #8a5a32;
@@ -16,9 +16,11 @@ body[data-look="farmhouse"] {
   --sans: "Source Sans 3", "Segoe UI", sans-serif;
   --display: Fraunces, "Source Sans 3", serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
-  --bg-image: url("/backgrounds/farmhouse.jpg");
-  --bg-scrim: rgba(243, 236, 223, 0.42);
-  --header-scrim: rgba(255, 253, 248, 0.88);
+  --bg-image: url("/backgrounds/farmhouse.jpg?v=2");
+  --bg-scrim: rgba(243, 236, 223, 0.22);
+  --header-scrim: rgba(255, 253, 248, 0.72);
+  --panel-fill: rgba(255, 253, 248, 0.74);
+  --card-fill: rgba(255, 250, 242, 0.68);
 }
 
 body[data-look="mediterranean"] {
@@ -26,17 +28,19 @@ body[data-look="mediterranean"] {
   --paper-2: #fffdf8;
   --panel: #fffdf9;
   --ink: #2c3328;
-  --muted: #5b6454;
-  --faint: #5a6352;
+  --muted: #454c3f;
+  --faint: #454c3f;
   --line: rgba(44, 51, 40, 0.16);
   --signal: #5c6b3a;
   --copper: #b85c38;
   --good: #3f6b3a;
   --bad: #8f342c;
   --shadow: 0 16px 40px rgba(70, 62, 42, 0.1);
-  --bg-image: url("/backgrounds/mediterranean.jpg");
-  --bg-scrim: rgba(246, 241, 231, 0.44);
-  --header-scrim: rgba(255, 253, 249, 0.9);
+  --bg-image: url("/backgrounds/mediterranean.jpg?v=2");
+  --bg-scrim: rgba(246, 241, 231, 0.24);
+  --header-scrim: rgba(255, 253, 249, 0.74);
+  --panel-fill: rgba(255, 253, 249, 0.76);
+  --card-fill: rgba(255, 253, 248, 0.7);
 }
 
 body[data-look="bakery"] {
@@ -44,21 +48,28 @@ body[data-look="bakery"] {
   --paper-2: #fffaf3;
   --panel: #fffdf8;
   --ink: #4a3428;
-  --muted: #6f5648;
-  --faint: #6a5246;
+  --muted: #534034;
+  --faint: #534034;
   --line: rgba(74, 52, 40, 0.16);
-  --signal: #a14d4d;
+  --signal: #7d3535;
   --copper: #b06a3c;
   --good: #3f6b3a;
   --bad: #8f342c;
   --shadow: 0 16px 40px rgba(92, 58, 40, 0.1);
-  --bg-image: url("/backgrounds/bakery.jpg");
-  --bg-scrim: rgba(247, 241, 230, 0.46);
-  --header-scrim: rgba(255, 253, 248, 0.9);
+  --bg-image: url("/backgrounds/bakery.jpg?v=2");
+  --bg-scrim: rgba(247, 241, 230, 0.26);
+  --header-scrim: rgba(255, 253, 248, 0.74);
+  --panel-fill: rgba(255, 253, 248, 0.76);
+  --card-fill: rgba(255, 250, 243, 0.7);
 }
 
 * {
   box-sizing: border-box;
+}
+
+body.print-preview-open {
+  background: white;
+  background-image: none;
 }
 
 body {
@@ -102,6 +113,8 @@ h3 {
   border: 1px solid var(--line);
   border-radius: 1.25rem;
   background: var(--header-scrim);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .topbar h1,
@@ -162,7 +175,9 @@ th {
 .panel {
   border: 1px solid var(--line);
   border-radius: 1.25rem;
-  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  background: var(--panel-fill);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow);
   padding: 1.1rem 1.2rem;
   margin: 1rem 0;
@@ -333,7 +348,9 @@ select {
   border: 1px solid var(--line);
   border-radius: 0.9rem;
   padding: 0.75rem 0.85rem;
-  background: var(--paper-2);
+  background: var(--card-fill);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .print-preview-bar {
@@ -348,7 +365,9 @@ select {
   padding: 0.85rem 1rem;
   border: 1px solid var(--line);
   border-radius: 1rem;
-  background: var(--panel);
+  background: var(--panel-fill);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .print-preview-mode {
@@ -356,15 +375,19 @@ select {
   color: #17191e;
 }
 
+.print-preview-mode .topbar,
 .print-preview-mode .panel,
 .print-preview-mode .day-card,
 .print-preview-mode .aisle-card,
 .print-preview-mode .recipe-card,
 .print-preview-mode .history-card,
-.print-preview-mode .instructions {
+.print-preview-mode .instructions,
+.print-preview-mode .print-preview-bar {
   background: white;
   color: #17191e;
   box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .print-preview-mode .no-print,
@@ -449,7 +472,9 @@ td input {
   border: 1px solid var(--line);
   border-radius: 1rem;
   padding: 0.8rem;
-  background: var(--paper-2);
+  background: var(--card-fill);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   min-width: 0;
 }
 
@@ -710,15 +735,20 @@ td {
     display: block !important;
   }
 
+  .topbar,
   .panel,
   .day-card,
   .aisle-card,
   .recipe-card,
-  .suggest-card {
+  .suggest-card,
+  .history-card,
+  .instructions {
     box-shadow: none;
     background: white;
     color: #17191e;
     break-inside: avoid;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .muted,
