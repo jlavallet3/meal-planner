@@ -91,10 +91,11 @@ def test_recipe_and_pantry_crud(client):
         json={"name": "cucumber", "quantity": 1, "unit": "count", "aisle": "Produce"},
     )
     assert pantry.status_code == 201
+    assert pantry.json()["price"] == 0
     item_id = pantry.json()["id"]
     updated = client.patch(
         f"/api/pantry/{item_id}",
-        json={"name": "cucumber", "quantity": 4, "unit": "count", "aisle": "Produce"},
+        json={"name": "cucumber", "quantity": 4, "unit": "count", "aisle": "Produce", "price": 0},
     )
     assert updated.json()["quantity"] == 4
     assert client.delete(f"/api/pantry/{item_id}").status_code == 204
@@ -194,25 +195,54 @@ def test_store_lookup_preference_and_pantry_prices(client):
     )
     assert saved.status_code == 200
     assert saved.json()["preferred_store_name"] == stores[0]["name"]
-    prices = client.get("/api/pantry/prices")
+    prices = client.post("/api/pantry/prices")
     assert prices.status_code == 200
     body = prices.json()
     assert body["store_name"] == stores[0]["name"]
     assert body["estimated_total"] > 0
     assert body["items"]
+    assert all(item["previous_price"] == 0 for item in body["items"])
     pantry = client.get("/api/pantry").json()
     rice = next(item for item in pantry if item["name"] == "rice")
-    single = client.get("/api/pantry/prices", params={"item_id": rice["id"]})
+    assert rice["price"] > 0
+    single = client.post("/api/pantry/prices", params={"item_id": rice["id"]})
     assert single.status_code == 200
     single_body = single.json()
     assert len(single_body["items"]) == 1
     assert single_body["items"][0]["name"] == "rice"
+    assert single_body["items"][0]["previous_price"] == rice["price"]
     assert single_body["estimated_total"] == single_body["items"][0]["estimated_price"]
 
 
 def test_pantry_prices_require_a_saved_store(client):
-    response = client.get("/api/pantry/prices")
+    response = client.post("/api/pantry/prices")
     assert response.status_code == 400
+
+
+def test_setting_pantry_prices_updates_matching_grocery_costs(client):
+    stores = client.get("/api/grocery-stores", params={"q": "chicago"}).json()
+    client.patch(
+        "/api/household/store",
+        json={"preferred_store_name": stores[0]["name"], "preferred_store_location": stores[0]["location"]},
+    )
+    pantry = client.get("/api/pantry").json()
+    rice = next(item for item in pantry if item["name"] == "rice")
+    client.patch(
+        f"/api/pantry/{rice['id']}",
+        json={"name": "rice", "quantity": 1, "unit": "cup", "aisle": "Pantry", "price": 0},
+    )
+    before = client.get("/api/grocery-list").json()
+    rice_before = next(
+        item for aisle in before["aisles"] for item in aisle["items"] if item["name"] == "rice"
+    )
+    priced = client.post("/api/pantry/prices", params={"item_id": rice["id"]})
+    assert priced.status_code == 200
+    after = client.get("/api/grocery-list").json()
+    rice_after = next(
+        item for aisle in after["aisles"] for item in aisle["items"] if item["name"] == "rice"
+    )
+    assert rice_after["estimated_cost"] != rice_before["estimated_cost"]
+    assert rice_after["estimated_cost"] == round(0.85 * rice_after["quantity"], 2)
 
 
 def test_future_week_can_be_planned_separately_from_current_week(client):

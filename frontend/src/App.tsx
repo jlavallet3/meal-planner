@@ -9,6 +9,7 @@ import type {
   Ingredient,
   MealPlan,
   MealPlanHistory,
+  MealSuggestion,
   MealSuggestions,
   MealType,
   PantryItem,
@@ -99,6 +100,42 @@ function GroceryBudgetWarning({ grocery, budget }: { grocery: GroceryList; budge
   );
 }
 
+function catalogRecipeForSuggestion(item: MealSuggestion, recipes: Recipe[]) {
+  if (item.recipe_id) {
+    const byId = recipes.find((recipe) => recipe.id === item.recipe_id);
+    if (byId) return byId;
+  }
+  const title = item.title.trim().toLowerCase();
+  return recipes.find((recipe) => recipe.title.trim().toLowerCase() === title) ?? null;
+}
+
+function PantryPriceTable({ prices }: { prices: PantryPrices }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Previous price</th>
+            <th>New price</th>
+          </tr>
+        </thead>
+        <tbody>
+          {prices.items.map((item) => (
+            <tr key={item.id}>
+              <td>
+                {item.quantity} {item.unit} {item.name}
+              </td>
+              <td>${item.previous_price.toFixed(2)}</td>
+              <td>${item.estimated_price.toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 const SUGGESTION_BUTTONS = [
   { style: "budget", label: "Suggest budget-friendly meals", icon: "fa-lightbulb" },
   { style: "kid_friendly", label: "Suggest kid-friendly meals", icon: "fa-child" },
@@ -134,6 +171,7 @@ export default function App() {
   const [history, setHistory] = useState<MealPlanHistory | null>(null);
   const [grocery, setGrocery] = useState<GroceryList | null>(null);
   const [suggestions, setSuggestions] = useState<MealSuggestions | null>(null);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [importUrl, setImportUrl] = useState("");
@@ -389,7 +427,7 @@ export default function App() {
     }
     setConfirm({
       title: "Price all pantry items?",
-      body: "This requests approximate prices for every item currently in the pantry at the saved grocery store.",
+      body: "This sets approximate prices on every item currently in the pantry at the saved grocery store. Those prices then update the grocery list and weekly budget.",
       confirmLabel: "Price all items",
       action: async () => {
         setPantryPrices(await api.pantryPrices());
@@ -760,9 +798,7 @@ export default function App() {
                 Grouped by aisle. Built from the week of {grocery.week_start}, minus pantry counts, after
                 dietary toggles.
               </p>
-              {aiEnabled ? (
-                <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
-              ) : null}
+              <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
             </div>
           </div>
           <GroceryBudgetWarning grocery={grocery} budget={household.weekly_budget} />
@@ -781,9 +817,7 @@ export default function App() {
                       </strong>{" "}
                       {item.name}
                       <span>{item.from_recipes.join(", ")}</span>
-                      {aiEnabled ? (
-                        <span>Approximate cost: ${item.estimated_cost.toFixed(2)}</span>
-                      ) : null}
+                      <span>Approximate cost: ${item.estimated_cost.toFixed(2)}</span>
                     </li>
                   ))}
                 </ul>
@@ -864,6 +898,7 @@ export default function App() {
                   onClick={() =>
                     run(async () => {
                       setSuggestions(await api.suggestMeals(item.style, aiEnabled));
+                      setSuggestionsOpen(true);
                     })
                   }
                 >
@@ -872,20 +907,77 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {suggestions ? (
+            {suggestions && suggestionsOpen ? (
               <div className="suggest-list">
-                <p className="kicker">
-                  Source: {suggestions.source} · budget ${suggestions.budget.toFixed(0)}
-                </p>
-                {suggestions.suggestions.map((item) => (
-                  <article key={item.title} className="suggest-card">
-                    <h3>{item.title}</h3>
-                    <p>
-                      ${item.estimated_cost.toFixed(2)} · {item.reason}
-                      {item.source_url ? ` · ${item.source_url}` : ""}
-                    </p>
-                  </article>
-                ))}
+                <div className="suggest-list-head">
+                  <p className="kicker">
+                    Source: {suggestions.source} · budget ${suggestions.budget.toFixed(0)}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setSuggestionsOpen(false)}
+                  >
+                    <FaIcon name="fa-chevron-up" />
+                    Hide suggestions
+                  </button>
+                </div>
+                {suggestions.suggestions.map((item) => {
+                  const catalogRecipe = catalogRecipeForSuggestion(item, recipes);
+                  return (
+                    <article key={item.title} className="suggest-card">
+                      <h3>{item.title}</h3>
+                      <p>
+                        ${item.estimated_cost.toFixed(2)} · {item.reason}
+                        {item.source_url ? ` · ${item.source_url}` : ""}
+                      </p>
+                      {catalogRecipe ? (
+                        <p className="catalog-flag">
+                          <FaIcon name="fa-book" />
+                          In recipe catalog
+                        </p>
+                      ) : (
+                        <button
+                          className="btn"
+                          disabled={busy}
+                          onClick={() =>
+                            run(async () => {
+                              if (item.source_url && aiEnabled) {
+                                await api.importRecipe(item.source_url);
+                              } else {
+                                await api.createRecipe({
+                                  title: item.title,
+                                  description: item.reason,
+                                  servings: 4,
+                                  prep_minutes: 15,
+                                  cook_minutes: 20,
+                                  estimated_cost: item.estimated_cost,
+                                  tags: [],
+                                  allergens: [],
+                                  source_url: item.source_url ?? null,
+                                  instructions: "",
+                                  ingredients: [
+                                    {
+                                      name: item.title,
+                                      quantity: 1,
+                                      unit: "count",
+                                      aisle: "Other",
+                                      allergens: [],
+                                      vegetarian: true,
+                                    },
+                                  ],
+                                });
+                              }
+                            })
+                          }
+                        >
+                          <FaIcon name="fa-plus" />
+                          Add to catalog
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             ) : null}
           </article>
@@ -905,8 +997,8 @@ export default function App() {
           <article className="ai-block">
             <p className="kicker">Store selection and pricing</p>
             <p className="muted">
-              Search for a nearby grocery store, save it as the household preference, then request
-              approximate prices for the items currently in the pantry.
+              Search for a nearby grocery store, save it as the household preference, then set
+              approximate prices on the items currently in the pantry.
             </p>
             <form
               className="stack"
@@ -973,15 +1065,11 @@ export default function App() {
             {pantryPrices && pantryPriceScope === "all" ? (
               <div className="scan-results">
                 <p className="muted">
-                  Approximate pantry total at {pantryPrices.store_name}: ${pantryPrices.estimated_total.toFixed(2)}
+                  Approximate pantry total at {pantryPrices.store_name}
+                  {pantryPrices.store_location ? ` · ${pantryPrices.store_location}` : ""}: $
+                  {pantryPrices.estimated_total.toFixed(2)}
                 </p>
-                <ul>
-                  {pantryPrices.items.map((item) => (
-                    <li key={`${item.name}-${item.unit}`}>
-                      {item.quantity} {item.unit} {item.name}: ${item.estimated_price.toFixed(2)}
-                    </li>
-                  ))}
-                </ul>
+                <PantryPriceTable prices={pantryPrices} />
                 <GroceryBudgetWarning grocery={grocery} budget={household.weekly_budget} />
               </div>
             ) : null}
@@ -1127,6 +1215,7 @@ export default function App() {
                               quantity: item.quantity,
                               unit: item.unit,
                               aisle: item.aisle,
+                              price: 0,
                             });
                           }
                           closePhotoDialog();
@@ -1612,6 +1701,7 @@ function PantryPanel({
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState("count");
   const [aisle, setAisle] = useState("Pantry");
+  const [price, setPrice] = useState(0);
   const [adding, setAdding] = useState(false);
 
   function resetDraft() {
@@ -1619,6 +1709,7 @@ function PantryPanel({
     setQuantity(1);
     setUnit("count");
     setAisle("Pantry");
+    setPrice(0);
     setAdding(false);
   }
 
@@ -1693,7 +1784,7 @@ function PantryPanel({
           className="pantry-form no-print"
           onSubmit={(event) => {
             event.preventDefault();
-            onCreate({ name, quantity, unit, aisle });
+            onCreate({ name, quantity, unit, aisle, price });
             resetDraft();
           }}
         >
@@ -1706,6 +1797,14 @@ function PantryPanel({
             onChange={(event) => setQuantity(Number(event.target.value))}
           />
           <input value={unit} onChange={(event) => setUnit(event.target.value)} />
+          <input
+            type="number"
+            min={0}
+            step={0.01}
+            value={price}
+            aria-label="Price"
+            onChange={(event) => setPrice(Number(event.target.value))}
+          />
           <select value={aisle} onChange={(event) => setAisle(event.target.value)}>
             {AISLES.map((item) => (
               <option key={item}>{item}</option>
@@ -1724,13 +1823,7 @@ function PantryPanel({
                   prices.store_location ? ` · ${prices.store_location}` : ""
                 }: $${prices.estimated_total.toFixed(2)}`}
           </p>
-          <ul>
-            {prices.items.map((item) => (
-              <li key={`${item.name}-${item.unit}`}>
-                {item.quantity} {item.unit} {item.name}: ${item.estimated_price.toFixed(2)}
-              </li>
-            ))}
-          </ul>
+          <PantryPriceTable prices={prices} />
           <GroceryBudgetWarning grocery={grocery} budget={budget} />
         </div>
       ) : null}
@@ -1741,6 +1834,7 @@ function PantryPanel({
             <tr>
               <th>Item</th>
               <th>Qty</th>
+              <th>Price</th>
               <th>Aisle</th>
               <th className="no-print"></th>
             </tr>
@@ -1764,6 +1858,21 @@ function PantryPanel({
                     {item.quantity} {item.unit}
                   </span>
                   <span className="no-print"> {item.unit}</span>
+                </td>
+                <td>
+                  <span className="no-print">$</span>
+                  <input
+                    className="no-print price-input"
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={item.price}
+                    aria-label={`Price for ${item.name}`}
+                    onChange={(event) =>
+                      onUpdate(item.id, { ...item, price: Number(event.target.value) })
+                    }
+                  />
+                  <span className="print-only">${item.price.toFixed(2)}</span>
                 </td>
                 <td>{item.aisle}</td>
                 <td className="no-print">
