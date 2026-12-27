@@ -7,6 +7,7 @@ API key, and deployment are configured.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -185,7 +186,7 @@ def _recipe_matches_style(recipe: Any, style: str) -> bool:
     if tags & spec["tags"]:
         return True
     haystack = f"{recipe.title} {recipe.description}".lower()
-    return any(keyword in haystack for keyword in spec["keywords"])
+    return any(re.search(rf"\b{re.escape(keyword)}\b", haystack) for keyword in spec["keywords"])
 
 
 def local_budget_suggestions(

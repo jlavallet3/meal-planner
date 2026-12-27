@@ -41,7 +41,10 @@ def test_planner_works_with_ai_disabled(client):
     assert elegant.status_code == 200
     assert festive.status_code == 200
     assert elegant.json()["suggestions"]
-    assert festive.json()["suggestions"]
+    festive_titles = [item["title"] for item in festive.json()["suggestions"]]
+    assert festive_titles
+    assert "Citrus herb roast chicken" in festive_titles
+    assert "Sheet-pan salmon" not in festive_titles
 
 
 def test_scan_pantry_returns_editable_purchasable_fields(client, monkeypatch):

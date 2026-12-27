@@ -254,6 +254,31 @@ def test_future_week_can_be_planned_separately_from_current_week(client):
     assert all(week["week_start"] < current.isoformat() for week in history["weeks"])
 
 
+def test_parallel_first_load_of_a_new_week_succeeds(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date, timedelta
+
+    current = date.fromisoformat(client.get("/api/meal-plan").json()["week_start"])
+    future = (current + timedelta(days=21)).isoformat()
+
+    def load_plan():
+        return client.get("/api/meal-plan", params={"week_start": future})
+
+    def load_grocery():
+        return client.get("/api/grocery-list", params={"week_start": future})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        plan_future = pool.submit(load_plan)
+        grocery_future = pool.submit(load_grocery)
+        plan = plan_future.result()
+        grocery = grocery_future.result()
+
+    assert plan.status_code == 200
+    assert grocery.status_code == 200
+    assert plan.json()["week_start"] == future
+    assert grocery.json()["week_start"] == future
+
+
 def test_past_weeks_cannot_be_replanned(client):
     from datetime import date, timedelta
 
