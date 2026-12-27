@@ -314,7 +314,7 @@ select {
 
 .pantry-form {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) 6.5rem 6.5rem minmax(0, 1.2fr) auto;
+  grid-template-columns: minmax(0, 2.2fr) 6.5rem 6.5rem minmax(0, 1.2fr);
   gap: 0.6rem;
   align-items: center;
   width: 100%;
@@ -615,6 +615,18 @@ td input {
 .ingredient-block {
   display: grid;
   gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 0.8rem 0.9rem;
+  background: var(--card-fill);
+}
+
+.ingredient-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
 }
 
 .ingredient-block .check {
@@ -715,6 +727,13 @@ td input {
   align-items: flex-start;
 }
 
+.section-head > div:first-child {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .grocery-head {
   flex-direction: column;
   align-items: flex-start;
@@ -781,6 +800,11 @@ td {
 .ingredient-row {
   grid-template-columns: minmax(0, 2fr) 5.5rem 5.5rem minmax(0, 1.2fr) auto auto;
   align-items: center;
+}
+
+.ingredient-editor {
+  display: grid;
+  gap: 0.8rem;
 }
 
 .recipe-form,
@@ -858,6 +882,16 @@ td {
   .ingredient-row {
     flex-direction: column;
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .section-head .pantry-actions,
+  .section-head .top-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .ingredient-actions {
+    justify-content: flex-end;
   }
 
   .topbar .top-actions {
