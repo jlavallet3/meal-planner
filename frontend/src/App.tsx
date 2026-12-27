@@ -710,9 +710,14 @@ export default function App() {
 
       {showGrocery ? (
         <section className="panel print-section">
-          <div className="section-head">
+          <div className="section-head grocery-head">
             <div>
-              <p className="kicker">Grocery list grouped by aisle</p>
+              <p className="kicker">
+                Grocery list grouped by aisle{" "}
+                {grocery.week_start === (currentWeek || grocery.week_start)
+                  ? "for the current week"
+                  : `for future week ${grocery.week_start}`}
+              </p>
             </div>
             <div>
               <p className="muted">
@@ -855,7 +860,7 @@ export default function App() {
             </p>
             <button className="btn" disabled={!aiEnabled} onClick={openPhotoDialog}>
               <FaIcon name="fa-camera" />
-              Take / Upload Photo
+              Take / upload photo
             </button>
           </article>
 
@@ -952,7 +957,7 @@ export default function App() {
       {cameraHelp ? (
         <div className="modal-backdrop no-print" role="presentation">
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="camera-help-title">
-            <h2 id="camera-help-title">Take / Upload Photo</h2>
+            <h2 id="camera-help-title">Take / upload photo</h2>
             <p>
               Use this to photograph pantry shelves or upload a picture. Foundry reads the photo and
               proposes editable pantry fields. You review them before placing anything in the pantry.
@@ -986,7 +991,7 @@ export default function App() {
       {photoDialog !== "closed" ? (
         <div className="modal-backdrop no-print" role="presentation">
           <div className="modal photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photo-dialog-title">
-            <h2 id="photo-dialog-title">Take / Upload Photo</h2>
+            <h2 id="photo-dialog-title">Take / upload photo</h2>
             {photoDialog === "choose" ? (
               <>
                 <p>Take a photo with the camera or webcam, or upload a photo from the file system.</p>
@@ -1605,7 +1610,7 @@ function PantryPanel({
           className="btn icon-btn pantry-camera"
           onClick={onCamera}
           aria-label="Take or upload a pantry photo"
-          title="Take / Upload Photo"
+          title="Take / upload photo"
         >
           <FaIcon name="fa-camera" />
         </button>
