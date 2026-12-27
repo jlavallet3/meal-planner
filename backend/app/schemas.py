@@ -45,6 +45,7 @@ class PantryItemIn(BaseModel):
     quantity: float
     unit: str = "count"
     aisle: str = "Other"
+    price: float = 0.0
 
 
 class PantryItemOut(PantryItemIn):
@@ -176,9 +177,11 @@ class GroceryStoreOut(BaseModel):
 
 
 class PantryPriceItem(BaseModel):
+    id: int
     name: str
     quantity: float
     unit: str
+    previous_price: float
     estimated_price: float
 
 

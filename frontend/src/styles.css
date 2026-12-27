@@ -305,6 +305,10 @@ select {
   gap: 0.35rem;
 }
 
+.budget input {
+  width: 6.5rem;
+}
+
 .icon {
   width: 1rem;
   height: 1rem;
@@ -319,11 +323,28 @@ select {
 
 .pantry-form {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) 6.5rem 6.5rem minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 2fr) 5.5rem 5.5rem 6.5rem minmax(0, 1.1fr);
   gap: 0.6rem;
   align-items: center;
   width: 100%;
   margin: 1rem 0;
+}
+
+.price-input {
+  width: 5.5rem;
+}
+
+.catalog-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.55rem 0 0;
+  color: var(--signal);
+  font-weight: 600;
+}
+
+.suggest-card .btn {
+  margin-top: 0.55rem;
 }
 
 .pantry-actions {
@@ -413,6 +434,14 @@ select {
 .suggest-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.suggest-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.6rem;
 }
 
@@ -767,9 +796,14 @@ td input {
 }
 
 .aisle-card ul,
-.recipe-card ul,
-.suggest-list {
+.recipe-card ul {
   padding-left: 1.1rem;
+}
+
+.suggest-list {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 0.8rem;
 }
 
 .aisle-card li span {
@@ -957,7 +991,7 @@ td {
   }
 
   .budget input {
-    width: 100%;
+    width: 6.5rem;
   }
 }
 

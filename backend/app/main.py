@@ -180,7 +180,7 @@ def grocery_stores(q: str = Query(default="")) -> list[GroceryStoreOut]:
     return lookup_stores(q)
 
 
-@app.get("/api/pantry/prices", response_model=PantryPriceOut)
+@app.post("/api/pantry/prices", response_model=PantryPriceOut)
 def pantry_prices(
     item_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
@@ -194,7 +194,9 @@ def pantry_prices(
         if item is None:
             raise HTTPException(status_code=404, detail="Pantry item not found.")
         items = [item]
-    return estimate_pantry_prices(household, items)
+    priced = estimate_pantry_prices(household, items)
+    db.commit()
+    return priced
 
 
 @app.get("/api/recipes", response_model=list[RecipeOut])

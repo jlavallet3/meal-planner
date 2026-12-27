@@ -385,6 +385,7 @@ def seed_demo_kitchen(db: Session, week_start: date | None = None) -> Household:
                 quantity=quantity,
                 unit=unit,
                 aisle=aisle,
+                price=0.0,
             )
         )
 

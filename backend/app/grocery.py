@@ -26,8 +26,12 @@ def build_grocery_list(
     pantry_items: list[PantryItem],
 ) -> GroceryListOut:
     pantry_index: dict[tuple[str, str], float] = defaultdict(float)
+    pantry_unit_prices: dict[tuple[str, str], float] = {}
     for item in pantry_items:
-        pantry_index[(_normalize(item.name), item.unit.lower())] += item.quantity
+        key = (_normalize(item.name), item.unit.lower())
+        pantry_index[key] += item.quantity
+        if item.quantity > 0 and item.price > 0:
+            pantry_unit_prices[key] = item.price / item.quantity
 
     needed: dict[tuple[str, str, str], dict] = {}
     skipped_meals: list[str] = []
@@ -70,7 +74,12 @@ def build_grocery_list(
         remaining = line["quantity"] - pantry_index.get((name_key, unit_key), 0.0)
         if remaining <= 0:
             continue
-        cost_ratio = remaining / line["quantity"] if line["quantity"] else 1
+        pantry_unit_price = pantry_unit_prices.get((name_key, unit_key))
+        if pantry_unit_price is not None:
+            estimated_cost = round(pantry_unit_price * remaining, 2)
+        else:
+            cost_ratio = remaining / line["quantity"] if line["quantity"] else 1
+            estimated_cost = round(line["estimated_cost"] * cost_ratio, 2)
         grouped[aisle].append(
             GroceryLineOut(
                 name=line["name"],
@@ -78,7 +87,7 @@ def build_grocery_list(
                 unit=line["unit"],
                 aisle=aisle,
                 from_recipes=line["from_recipes"],
-                estimated_cost=round(line["estimated_cost"] * cost_ratio, 2),
+                estimated_cost=estimated_cost,
             )
         )
 
