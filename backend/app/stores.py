@@ -60,9 +60,11 @@ def estimate_pantry_prices(household: Household, items: list[PantryItem]) -> Pan
                 estimated_price=new_price,
             )
         )
+    store_name = (household.preferred_store_name or "").strip() or "Approximate local prices"
+    store_location = (household.preferred_store_location or "").strip() if store_name != "Approximate local prices" else ""
     return PantryPriceOut(
-        store_name=household.preferred_store_name,
-        store_location=household.preferred_store_location,
+        store_name=store_name,
+        store_location=store_location,
         items=priced,
         estimated_total=round(sum(item.estimated_price for item in priced), 2),
     )

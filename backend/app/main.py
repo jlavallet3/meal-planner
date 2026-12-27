@@ -186,8 +186,6 @@ def pantry_prices(
     db: Session = Depends(get_db),
     household: Household = Depends(current_household),
 ) -> PantryPriceOut:
-    if not (household.preferred_store_name or "").strip():
-        raise HTTPException(status_code=400, detail="Choose a nearby grocery store before requesting prices.")
     items = list_pantry(db, household.id)
     if item_id is not None:
         item = get_pantry_item(db, household.id, item_id)
