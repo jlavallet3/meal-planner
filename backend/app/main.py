@@ -182,12 +182,19 @@ def grocery_stores(q: str = Query(default="")) -> list[GroceryStoreOut]:
 
 @app.get("/api/pantry/prices", response_model=PantryPriceOut)
 def pantry_prices(
+    item_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
     household: Household = Depends(current_household),
 ) -> PantryPriceOut:
     if not (household.preferred_store_name or "").strip():
         raise HTTPException(status_code=400, detail="Choose a nearby grocery store before requesting prices.")
-    return estimate_pantry_prices(household, list_pantry(db, household.id))
+    items = list_pantry(db, household.id)
+    if item_id is not None:
+        item = get_pantry_item(db, household.id, item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Pantry item not found.")
+        items = [item]
+    return estimate_pantry_prices(household, items)
 
 
 @app.get("/api/recipes", response_model=list[RecipeOut])

@@ -49,7 +49,8 @@ export const api = {
     request<Household>("/api/household/store", { method: "PATCH", body: JSON.stringify(payload) }),
   lookupStores: (query: string) =>
     request<GroceryStore[]>(`/api/grocery-stores?q=${encodeURIComponent(query)}`),
-  pantryPrices: () => request<PantryPrices>("/api/pantry/prices"),
+  pantryPrices: (itemId?: number) =>
+    request<PantryPrices>(itemId ? `/api/pantry/prices?item_id=${itemId}` : "/api/pantry/prices"),
   recipes: () => request<Recipe[]>("/api/recipes"),
   createRecipe: (payload: RecipeDraft) =>
     request<Recipe>("/api/recipes", { method: "POST", body: JSON.stringify(payload) }),
