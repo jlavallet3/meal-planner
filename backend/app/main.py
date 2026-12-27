@@ -15,6 +15,7 @@ from app.foundry import (
     foundry_status,
     import_recipe_from_url,
     local_budget_suggestions,
+    normalize_suggestion_style,
     scan_pantry_image,
     suggest_budget_meals,
 )
@@ -33,6 +34,7 @@ from app.repositories import (
     list_pantry,
     list_recipes,
     monday_of,
+    normalize_week_start,
     update_dietary_settings,
     update_pantry_item,
     update_recipe,
@@ -49,6 +51,7 @@ from app.schemas import (
     MealPlanOut,
     MealSlotIn,
     MealSlotOut,
+    MealSuggestIn,
     MealSuggestionsOut,
     PantryItemIn,
     PantryItemOut,
@@ -316,7 +319,7 @@ def meal_plan_show(
     db: Session = Depends(get_db),
     household: Household = Depends(current_household),
 ) -> MealPlanOut:
-    plan = get_or_create_meal_plan(db, household.id, week_start or monday_of())
+    plan = get_or_create_meal_plan(db, household.id, normalize_week_start(week_start))
     return meal_plan_out(plan, household)
 
 
@@ -328,8 +331,14 @@ def meal_plan_assign(
 ) -> MealPlanOut:
     if payload.recipe_id is not None and get_recipe(db, household.id, payload.recipe_id) is None:
         raise HTTPException(status_code=404, detail="Recipe not found.")
+    week_start = normalize_week_start(payload.week_start)
+    if week_start < monday_of():
+        raise HTTPException(
+            status_code=400,
+            detail="Past weeks are read-only. Choose the current week or a future week.",
+        )
     try:
-        plan = get_or_create_meal_plan(db, household.id)
+        plan = get_or_create_meal_plan(db, household.id, week_start)
         plan = assign_slot(db, plan, payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -338,10 +347,11 @@ def meal_plan_assign(
 
 @app.get("/api/grocery-list", response_model=GroceryListOut)
 def grocery_list(
+    week_start: date | None = Query(default=None),
     db: Session = Depends(get_db),
     household: Household = Depends(current_household),
 ) -> GroceryListOut:
-    plan = get_or_create_meal_plan(db, household.id)
+    plan = get_or_create_meal_plan(db, household.id, normalize_week_start(week_start))
     return build_grocery_list(household, plan, list_pantry(db, household.id))
 
 
@@ -363,16 +373,23 @@ async def ai_import_recipe(
 
 @app.post("/api/ai/suggest-meals", response_model=MealSuggestionsOut)
 async def ai_suggest_meals(
+    payload: MealSuggestIn | None = None,
     db: Session = Depends(get_db),
     household: Household = Depends(current_household),
 ) -> MealSuggestionsOut:
+    request = payload or MealSuggestIn()
+    try:
+        style = normalize_suggestion_style(request.style)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     recipes = list_recipes(db, household.id)
     settings = get_settings()
-    if not settings.ai_configured:
+    use_ai = settings.ai_configured if request.use_ai is None else request.use_ai
+    if not settings.ai_configured or not use_ai:
         return MealSuggestionsOut(
             source="catalog",
             budget=household.weekly_budget,
-            suggestions=local_budget_suggestions(recipes, household.weekly_budget, household),
+            suggestions=local_budget_suggestions(recipes, household.weekly_budget, household, style),
         )
 
     try:
@@ -396,6 +413,7 @@ async def ai_suggest_meals(
                 }
                 for recipe in recipes
             ],
+            style=style,
         )
     except FoundryError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

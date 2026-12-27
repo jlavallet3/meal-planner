@@ -29,6 +29,20 @@ def test_planner_works_with_ai_disabled(client):
     assert body["suggestions"]
     assert all(item["recipe_id"] for item in body["suggestions"])
 
+    kid_friendly = client.post("/api/ai/suggest-meals", json={"style": "kid_friendly", "use_ai": False})
+    assert kid_friendly.status_code == 200
+    kid_body = kid_friendly.json()
+    assert kid_body["source"] == "catalog"
+    assert kid_body["suggestions"]
+    assert all(item["recipe_id"] for item in kid_body["suggestions"])
+
+    elegant = client.post("/api/ai/suggest-meals", json={"style": "elegant", "use_ai": False})
+    festive = client.post("/api/ai/suggest-meals", json={"style": "festive", "use_ai": False})
+    assert elegant.status_code == 200
+    assert festive.status_code == 200
+    assert elegant.json()["suggestions"]
+    assert festive.json()["suggestions"]
+
 
 def test_scan_pantry_returns_editable_purchasable_fields(client, monkeypatch):
     from app.schemas import PantryScanItem

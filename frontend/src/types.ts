@@ -93,6 +93,7 @@ export interface MealSuggestion {
   estimated_cost: number;
   reason: string;
   recipe_id: number | null;
+  source_url?: string | null;
 }
 
 export interface MealSuggestions {

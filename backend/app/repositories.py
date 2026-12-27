@@ -21,6 +21,10 @@ def monday_of(day: date | None = None) -> date:
     return current - timedelta(days=current.weekday())
 
 
+def normalize_week_start(week_start: date | None = None) -> date:
+    return monday_of(week_start)
+
+
 def get_household_by_slug(db: Session, slug: str) -> Household | None:
     return db.scalar(select(Household).where(Household.slug == slug))
 

@@ -75,6 +75,44 @@ async def import_recipe_from_url(settings: Settings, url: str) -> RecipeIn:
     return RecipeIn.model_validate(payload)
 
 
+SUGGESTION_STYLES = {
+    "budget": {
+        "label": "budget-friendly",
+        "tags": {"budget"},
+        "keywords": ("budget", "soup", "bean"),
+    },
+    "kid_friendly": {
+        "label": "kid-friendly",
+        "tags": {"kid-friendly", "kid", "family"},
+        "keywords": ("taco", "pancake", "chili", "pasta", "oat", "kid"),
+    },
+    "elegant": {
+        "label": "elegant",
+        "tags": {"elegant"},
+        "keywords": ("salmon", "basil", "herb"),
+    },
+    "festive": {
+        "label": "festive",
+        "tags": {"festive", "holiday"},
+        "keywords": ("holiday", "festive", "roast", "citrus"),
+    },
+}
+
+
+def normalize_suggestion_style(style: str | None) -> str:
+    value = (style or "budget").strip().lower().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "budget_friendly": "budget",
+        "kid": "kid_friendly",
+        "kids": "kid_friendly",
+        "kidfriendly": "kid_friendly",
+    }
+    value = aliases.get(value, value)
+    if value not in SUGGESTION_STYLES:
+        raise ValueError("style must be budget, kid_friendly, elegant, or festive")
+    return value
+
+
 async def suggest_budget_meals(
     settings: Settings,
     *,
@@ -82,17 +120,23 @@ async def suggest_budget_meals(
     dietary: dict[str, Any],
     pantry: list[str],
     recipes: list[dict[str, Any]],
+    style: str = "budget",
 ) -> list[MealSuggestionOut]:
     _require_foundry(settings)
+    style_key = normalize_suggestion_style(style)
+    label = SUGGESTION_STYLES[style_key]["label"]
     payload = await _chat_json(
         settings,
         system=(
-            "Suggest 3 to 5 budget-friendly dinners as JSON: "
-            '{"suggestions":[{"title":"string","estimated_cost":0,"reason":"string","recipe_id":null}]}. '
-            "Prefer recipes already in the catalog when they fit. Do not invent pantry items."
+            f"Suggest 3 to 5 {label} meals as JSON: "
+            '{"suggestions":[{"title":"string","estimated_cost":0,"reason":"string","recipe_id":null,"source_url":null}]}. '
+            "Suggest meals from the web and from the recipe catalog that match the requested style and dietary options. "
+            "Prefer catalog recipes when they fit. For web meals, set recipe_id to null and include a public source_url when you know one. "
+            "Do not invent pantry items."
         ),
         user=json.dumps(
             {
+                "style": label,
                 "weekly_budget": budget,
                 "dietary": dietary,
                 "pantry": pantry,
@@ -135,27 +179,51 @@ async def scan_pantry_image(
     return [PantryScanItem.model_validate(item) for item in items], str(notes or "")
 
 
+def _recipe_matches_style(recipe: Any, style: str) -> bool:
+    spec = SUGGESTION_STYLES[style]
+    tags = {str(tag).lower() for tag in (recipe.tags or [])}
+    if tags & spec["tags"]:
+        return True
+    haystack = f"{recipe.title} {recipe.description}".lower()
+    return any(keyword in haystack for keyword in spec["keywords"])
+
+
 def local_budget_suggestions(
     recipes: list[Any],
     budget: float,
     household: Any,
+    style: str = "budget",
 ) -> list[MealSuggestionOut]:
     from app.allergens import recipe_conflicts
 
-    affordable = [
+    style_key = normalize_suggestion_style(style)
+    label = SUGGESTION_STYLES[style_key]["label"]
+    matching = [
         recipe
         for recipe in recipes
         if recipe.estimated_cost <= budget and not recipe_conflicts(recipe, household)
     ]
-    affordable.sort(key=lambda recipe: recipe.estimated_cost)
+    if style_key == "budget":
+        matching.sort(key=lambda recipe: recipe.estimated_cost)
+        chosen = matching[:5]
+        reason = "Lowest-cost catalog recipe that fits the current dietary toggles."
+    else:
+        styled = [recipe for recipe in matching if _recipe_matches_style(recipe, style_key)]
+        styled.sort(key=lambda recipe: recipe.estimated_cost)
+        chosen = styled[:5] or matching[:5]
+        reason = (
+            f"Catalog recipe that matches {label} meals and the current dietary toggles."
+            if styled
+            else f"Catalog recipe that fits the current dietary toggles while {label} matches are limited."
+        )
     return [
         MealSuggestionOut(
             title=recipe.title,
             estimated_cost=recipe.estimated_cost,
-            reason="Lowest-cost catalog recipe that fits the current dietary toggles.",
+            reason=reason,
             recipe_id=recipe.id,
         )
-        for recipe in affordable[:5]
+        for recipe in chosen
     ]
 
 
