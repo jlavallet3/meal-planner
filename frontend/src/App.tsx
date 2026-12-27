@@ -19,6 +19,12 @@ const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 const MEALS: MealType[] = ["breakfast", "lunch", "dinner"];
 const TABS = ["Week", "Recipes", "Pantry", "Grocery", "Kitchen AI"] as const;
 type Tab = (typeof TABS)[number];
+const LOOKS = [
+  { id: "farmhouse", label: "Farmhouse linen" },
+  { id: "mediterranean", label: "Mediterranean kitchen" },
+  { id: "bakery", label: "Bakery morning" },
+] as const;
+type Look = (typeof LOOKS)[number]["id"];
 
 const AISLES = ["Produce", "Meat & Seafood", "Dairy", "Bakery", "Pantry", "Frozen", "Spices", "Other"];
 const ALLERGENS = ["nuts", "dairy", "gluten", "fish"];
@@ -94,6 +100,10 @@ export default function App() {
   const [scanning, setScanning] = useState(false);
   const [openInstructions, setOpenInstructions] = useState<Record<number, boolean>>({});
   const [aiOn, setAiOn] = useState(false);
+  const [look, setLook] = useState<Look>(() => {
+    const saved = window.localStorage.getItem("meal-planner-look");
+    return saved === "mediterranean" || saved === "bakery" ? saved : "farmhouse";
+  });
   const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(
     null,
   );
@@ -122,6 +132,11 @@ export default function App() {
   useEffect(() => {
     refresh().catch((err: Error) => setError(err.message));
   }, []);
+
+  useEffect(() => {
+    document.body.dataset.look = look;
+    window.localStorage.setItem("meal-planner-look", look);
+  }, [look]);
 
   const slotsByDay = useMemo(() => {
     const map = new Map<string, MealPlan["slots"][number]>();
@@ -257,6 +272,16 @@ export default function App() {
           <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
             Reset demo kitchen
           </button>
+          <label className="look-switch">
+            Look
+            <select value={look} onChange={(event) => setLook(event.target.value as Look)}>
+              {LOOKS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </header>
 
