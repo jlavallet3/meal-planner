@@ -372,6 +372,18 @@ export default function App() {
     setLookFade(true);
   }
 
+  function confirmPriceAllPantry() {
+    setConfirm({
+      title: "Price all pantry items?",
+      body: "This requests approximate prices for every item currently in the pantry at the saved grocery store.",
+      confirmLabel: "Price all items",
+      action: async () => {
+        setPantryPrices(await api.pantryPrices());
+        setPantryPriceScope("all");
+      },
+    });
+  }
+
   if (!household || !plan || !grocery || !features || !history) {
     return (
       <main className="shell">
@@ -709,6 +721,7 @@ export default function App() {
               setTab("Pantry");
             })
           }
+          onPriceAll={confirmPriceAllPantry}
           prices={pantryPrices}
         />
       ) : null}
@@ -933,17 +946,7 @@ export default function App() {
             <button
               className="btn"
               disabled={busy}
-              onClick={() =>
-                setConfirm({
-                  title: "Price all pantry items?",
-                  body: "This requests approximate prices for every item currently in the pantry at the saved grocery store.",
-                  confirmLabel: "Price all items",
-                  action: async () => {
-                    setPantryPrices(await api.pantryPrices());
-                    setPantryPriceScope("all");
-                  },
-                })
-              }
+              onClick={confirmPriceAllPantry}
             >
               <FaIcon name="fa-tags" />
               Price pantry items
@@ -1565,6 +1568,7 @@ function PantryPanel({
   onDelete,
   onCamera,
   onPrices,
+  onPriceAll,
   prices,
 }: {
   items: PantryItem[];
@@ -1574,6 +1578,7 @@ function PantryPanel({
   onDelete: (item: PantryItem) => void;
   onCamera: () => void;
   onPrices: (itemId: number) => void;
+  onPriceAll: () => void;
   prices: PantryPrices | null;
 }) {
   const [name, setName] = useState("");
@@ -1619,27 +1624,39 @@ function PantryPanel({
               >
                 <FaIcon name="fa-floppy-disk" />
               </button>
+              <button
+                type="button"
+                className="btn icon-btn pantry-camera"
+                onClick={onCamera}
+                aria-label="Take or upload a pantry photo"
+                title="Take / upload photo"
+              >
+                <FaIcon name="fa-camera" />
+              </button>
             </>
           ) : (
-            <button
-              type="button"
-              className="btn icon-btn"
-              onClick={() => setAdding(true)}
-              aria-label="Add item"
-              title="Add item"
-            >
-              <FaIcon name="fa-plus" />
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => setAdding(true)}
+                aria-label="Add item"
+                title="Add item"
+              >
+                <FaIcon name="fa-plus" />
+              </button>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={onPriceAll}
+                disabled={busy}
+                aria-label="Price all pantry items"
+                title="Price all pantry items"
+              >
+                <FaIcon name="fa-tags" />
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            className="btn icon-btn pantry-camera"
-            onClick={onCamera}
-            aria-label="Take or upload a pantry photo"
-            title="Take / upload photo"
-          >
-            <FaIcon name="fa-camera" />
-          </button>
         </div>
       </div>
       {adding ? (
