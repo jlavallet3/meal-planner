@@ -85,8 +85,18 @@ function shiftWeek(weekStart: string, weeks: number) {
   return next.toISOString().slice(0, 10);
 }
 
-function upcomingWeeks(currentWeek: string, count = 8) {
-  return Array.from({ length: count }, (_, index) => shiftWeek(currentWeek, index));
+function upcomingWeeks(currentWeek: string, futureWeeks = 4) {
+  return Array.from({ length: futureWeeks + 1 }, (_, index) => shiftWeek(currentWeek, index));
+}
+
+function GroceryBudgetWarning({ grocery, budget }: { grocery: GroceryList; budget: number }) {
+  if (grocery.estimated_total <= budget) return null;
+  return (
+    <p className="notice notice-warn">
+      This grocery list exceeds the weekly budget of ${budget.toFixed(2)}. Approximate total: $
+      {grocery.estimated_total.toFixed(2)}.
+    </p>
+  );
 }
 
 const SUGGESTION_BUTTONS = [
@@ -373,6 +383,10 @@ export default function App() {
   }
 
   function confirmPriceAllPantry() {
+    if (!(household?.preferred_store_name || "").trim()) {
+      setError("Choose a nearby grocery store before requesting prices.");
+      return;
+    }
     setConfirm({
       title: "Price all pantry items?",
       body: "This requests approximate prices for every item currently in the pantry at the saved grocery store.",
@@ -474,6 +488,8 @@ export default function App() {
             run(async () => {
               selectedWeekRef.current = "";
               setSelectedWeek("");
+              setPantryPrices(null);
+              setPantryPriceScope(null);
               await api.resetDemo();
             })
           }
@@ -702,6 +718,8 @@ export default function App() {
         <PantryPanel
           items={pantry}
           busy={busy}
+          grocery={grocery}
+          budget={household.weekly_budget}
           onCreate={(payload) => run(async () => { await api.createPantry(payload); })}
           onUpdate={(id, payload) => run(async () => { await api.updatePantry(id, payload); })}
           onDelete={(item) =>
@@ -747,6 +765,7 @@ export default function App() {
               ) : null}
             </div>
           </div>
+          <GroceryBudgetWarning grocery={grocery} budget={household.weekly_budget} />
           {grocery.skipped_meals.length ? (
             <p className="notice">Skipped for current toggles: {grocery.skipped_meals.join("; ")}</p>
           ) : null}
@@ -963,6 +982,7 @@ export default function App() {
                     </li>
                   ))}
                 </ul>
+                <GroceryBudgetWarning grocery={grocery} budget={household.weekly_budget} />
               </div>
             ) : null}
           </article>
@@ -1143,8 +1163,11 @@ export default function App() {
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
-                    await confirm.action();
-                    setConfirm(null);
+                    try {
+                      await confirm.action();
+                    } finally {
+                      setConfirm(null);
+                    }
                   })
                 }
               >
@@ -1563,6 +1586,8 @@ function RecipesPanel({
 function PantryPanel({
   items,
   busy,
+  grocery,
+  budget,
   onCreate,
   onUpdate,
   onDelete,
@@ -1573,6 +1598,8 @@ function PantryPanel({
 }: {
   items: PantryItem[];
   busy: boolean;
+  grocery: GroceryList;
+  budget: number;
   onCreate: (payload: Omit<PantryItem, "id">) => void;
   onUpdate: (id: number, payload: Omit<PantryItem, "id">) => void;
   onDelete: (item: PantryItem) => void;
@@ -1647,13 +1674,14 @@ function PantryPanel({
               </button>
               <button
                 type="button"
-                className="btn icon-btn"
+                className="btn"
                 onClick={onPriceAll}
                 disabled={busy}
                 aria-label="Price all pantry items"
                 title="Price all pantry items"
               >
                 <FaIcon name="fa-tags" />
+                Price all
               </button>
             </>
           )}
@@ -1691,10 +1719,10 @@ function PantryPanel({
             {prices.items.length === 1
               ? `Approximate price at ${prices.store_name}${
                   prices.store_location ? ` · ${prices.store_location}` : ""
-                }: ${prices.estimated_total.toFixed(2)}`
+                }: $${prices.estimated_total.toFixed(2)}`
               : `Approximate pantry total at ${prices.store_name}${
                   prices.store_location ? ` · ${prices.store_location}` : ""
-                }: ${prices.estimated_total.toFixed(2)}`}
+                }: $${prices.estimated_total.toFixed(2)}`}
           </p>
           <ul>
             {prices.items.map((item) => (
@@ -1703,6 +1731,7 @@ function PantryPanel({
               </li>
             ))}
           </ul>
+          <GroceryBudgetWarning grocery={grocery} budget={budget} />
         </div>
       ) : null}
 
