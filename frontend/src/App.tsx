@@ -147,6 +147,7 @@ export default function App() {
   const [storeQuery, setStoreQuery] = useState("");
   const [storeResults, setStoreResults] = useState<GroceryStore[]>([]);
   const [pantryPrices, setPantryPrices] = useState<PantryPrices | null>(null);
+  const [pantryPriceScope, setPantryPriceScope] = useState<"item" | "all" | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraStream = useRef<MediaStream | null>(null);
   const uploadInput = useRef<HTMLInputElement | null>(null);
@@ -704,6 +705,7 @@ export default function App() {
           onPrices={(itemId) =>
             run(async () => {
               setPantryPrices(await api.pantryPrices(itemId));
+              setPantryPriceScope("item");
               setTab("Pantry");
             })
           }
@@ -938,6 +940,7 @@ export default function App() {
                   confirmLabel: "Price all items",
                   action: async () => {
                     setPantryPrices(await api.pantryPrices());
+                    setPantryPriceScope("all");
                   },
                 })
               }
@@ -945,7 +948,7 @@ export default function App() {
               <FaIcon name="fa-tags" />
               Price pantry items
             </button>
-            {pantryPrices ? (
+            {pantryPrices && pantryPriceScope === "all" ? (
               <div className="scan-results">
                 <p className="muted">
                   Approximate pantry total at {pantryPrices.store_name}: ${pantryPrices.estimated_total.toFixed(2)}
