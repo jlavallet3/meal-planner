@@ -185,6 +185,28 @@ def test_grocery_list_includes_approximate_item_costs(client):
     assert first_item["estimated_cost"] > 0
 
 
+def test_store_lookup_preference_and_pantry_prices(client):
+    stores = client.get("/api/grocery-stores", params={"q": "chicago"}).json()
+    assert stores
+    saved = client.patch(
+        "/api/household/store",
+        json={"preferred_store_name": stores[0]["name"], "preferred_store_location": stores[0]["location"]},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["preferred_store_name"] == stores[0]["name"]
+    prices = client.get("/api/pantry/prices")
+    assert prices.status_code == 200
+    body = prices.json()
+    assert body["store_name"] == stores[0]["name"]
+    assert body["estimated_total"] > 0
+    assert body["items"]
+
+
+def test_pantry_prices_require_a_saved_store(client):
+    response = client.get("/api/pantry/prices")
+    assert response.status_code == 400
+
+
 def test_deleting_a_planned_recipe_clears_the_meal_slot(client):
     recipes = {recipe["title"]: recipe for recipe in client.get("/api/recipes").json()}
     peanut_id = recipes["Peanut noodles"]["id"]

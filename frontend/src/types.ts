@@ -43,6 +43,8 @@ export interface Household {
   dairy_free: boolean;
   vegetarian: boolean;
   gluten_free: boolean;
+  preferred_store_name: string;
+  preferred_store_location: string;
   demo_mode: boolean;
 }
 
@@ -132,4 +134,23 @@ export interface DietarySettings {
   vegetarian: boolean;
   gluten_free: boolean;
   weekly_budget: number;
+}
+
+export interface GroceryStore {
+  name: string;
+  location: string;
+}
+
+export interface PantryPriceItem {
+  name: string;
+  quantity: number;
+  unit: string;
+  estimated_price: number;
+}
+
+export interface PantryPrices {
+  store_name: string;
+  store_location: string;
+  items: PantryPriceItem[];
+  estimated_total: number;
 }

@@ -335,6 +335,8 @@ def seed_demo_kitchen(db: Session, week_start: date | None = None) -> Household:
     household.dairy_free = False
     household.vegetarian = False
     household.gluten_free = False
+    household.preferred_store_name = ""
+    household.preferred_store_location = ""
 
     recipes_by_title: dict[str, Recipe] = {}
     for spec in DEMO_RECIPES:

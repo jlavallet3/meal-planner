@@ -70,6 +70,8 @@ class HouseholdOut(BaseModel):
     dairy_free: bool
     vegetarian: bool
     gluten_free: bool
+    preferred_store_name: str = ""
+    preferred_store_location: str = ""
     demo_mode: bool
 
     model_config = {"from_attributes": True}
@@ -154,3 +156,27 @@ class PantryScanItem(BaseModel):
 class PantryScanOut(BaseModel):
     items: list[PantryScanItem]
     notes: str = ""
+
+
+class StorePreference(BaseModel):
+    preferred_store_name: str = ""
+    preferred_store_location: str = ""
+
+
+class GroceryStoreOut(BaseModel):
+    name: str
+    location: str
+
+
+class PantryPriceItem(BaseModel):
+    name: str
+    quantity: float
+    unit: str
+    estimated_price: float
+
+
+class PantryPriceOut(BaseModel):
+    store_name: str
+    store_location: str
+    items: list[PantryPriceItem]
+    estimated_total: float

@@ -18,6 +18,8 @@ class Household(Base):
     dairy_free: Mapped[bool] = mapped_column(Boolean, default=False)
     vegetarian: Mapped[bool] = mapped_column(Boolean, default=False)
     gluten_free: Mapped[bool] = mapped_column(Boolean, default=False)
+    preferred_store_name: Mapped[str] = mapped_column(String(160), default="")
+    preferred_store_location: Mapped[str] = mapped_column(String(160), default="")
 
     recipes: Mapped[list["Recipe"]] = relationship(back_populates="household", cascade="all, delete-orphan")
     pantry_items: Mapped[list["PantryItem"]] = relationship(

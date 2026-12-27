@@ -271,6 +271,11 @@ select {
   line-height: 1.1;
 }
 
+.budget-row {
+  flex: 1 0 100%;
+  width: 100%;
+}
+
 .budget {
   display: inline-flex;
   align-items: center;
@@ -297,7 +302,7 @@ select {
 
 .pantry-form {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) 6.5rem 6.5rem minmax(0, 1.2fr) auto auto;
+  grid-template-columns: minmax(0, 2.2fr) 6.5rem 6.5rem minmax(0, 1.2fr) auto auto auto;
   gap: 0.6rem;
   align-items: center;
   width: 100%;
@@ -555,6 +560,53 @@ td input {
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
 }
 
+.day-card.past-day {
+  opacity: 0.55;
+}
+
+.day-card.past-day select {
+  cursor: not-allowed;
+}
+
+.recipe-search,
+.ingredient-block {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.ingredient-block .check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.4rem;
+  width: fit-content;
+}
+
+.demo-banner .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.recipe-search {
+  margin: 1rem 0;
+  max-width: 28rem;
+}
+
+.recipe-search input {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--paper-2);
+  color: var(--ink);
+  padding: 0.4rem 0.55rem;
+}
+
+.demo-banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+}
+
 .day-card,
 .aisle-card,
 .recipe-card,
@@ -600,8 +652,16 @@ td input {
 .slot em,
 .recipe-card em,
 .error {
-  color: var(--muted);
+  color: var(--bad);
   font-style: normal;
+}
+
+.error-banner {
+  margin: 1rem 0;
+}
+
+.error-banner .error {
+  margin: 0;
 }
 
 .section-head,
@@ -764,6 +824,11 @@ td {
 
   .pantry-camera {
     justify-self: end;
+  }
+
+  .demo-banner {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .budget {

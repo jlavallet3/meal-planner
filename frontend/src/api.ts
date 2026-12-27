@@ -2,7 +2,9 @@ import type {
   DietarySettings,
   FeatureFlags,
   GroceryList,
+  GroceryStore,
   Household,
+  PantryPrices,
   MealPlan,
   MealPlanHistory,
   MealSuggestions,
@@ -43,6 +45,11 @@ export const api = {
   saveSettings: (payload: DietarySettings) =>
     request<Household>("/api/household/settings", { method: "PATCH", body: JSON.stringify(payload) }),
   resetDemo: () => request<Household>("/api/demo/reset", { method: "POST" }),
+  saveStore: (payload: { preferred_store_name: string; preferred_store_location: string }) =>
+    request<Household>("/api/household/store", { method: "PATCH", body: JSON.stringify(payload) }),
+  lookupStores: (query: string) =>
+    request<GroceryStore[]>(`/api/grocery-stores?q=${encodeURIComponent(query)}`),
+  pantryPrices: () => request<PantryPrices>("/api/pantry/prices"),
   recipes: () => request<Recipe[]>("/api/recipes"),
   createRecipe: (payload: RecipeDraft) =>
     request<Recipe>("/api/recipes", { method: "POST", body: JSON.stringify(payload) }),

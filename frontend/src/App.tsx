@@ -3,7 +3,9 @@ import { api } from "./api";
 import type {
   FeatureFlags,
   GroceryList,
+  GroceryStore,
   Household,
+  PantryPrices,
   Ingredient,
   MealPlan,
   MealPlanHistory,
@@ -69,6 +71,24 @@ function FaIcon({ name }: { name: string }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />;
 }
 
+function isPastDay(weekStart: string, dayIndex: number) {
+  const [year, month, day] = weekStart.split("-").map(Number);
+  const slotDate = new Date(year, month - 1, day + dayIndex);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return slotDate < today;
+}
+
+function recipeDietaryLabels(recipe: Recipe) {
+  const allergens = new Set(recipe.allergens.map((item) => item.toLowerCase()));
+  const labels: string[] = [];
+  if (!allergens.has("nuts")) labels.push("Nut-free");
+  if (!allergens.has("dairy")) labels.push("Dairy-free");
+  if (!allergens.has("gluten")) labels.push("Gluten-free");
+  if (recipe.tags.some((tag) => tag.toLowerCase() === "vegetarian")) labels.push("Vegetarian");
+  return labels;
+}
+
 const TAB_ICONS: Record<Tab, string> = {
   Week: "fa-calendar-week",
   Recipes: "fa-book-open",
@@ -104,6 +124,9 @@ export default function App() {
   const [cameraReady, setCameraReady] = useState(0);
   const [lookFade, setLookFade] = useState(false);
   const [historyWeek, setHistoryWeek] = useState("");
+  const [storeQuery, setStoreQuery] = useState("");
+  const [storeResults, setStoreResults] = useState<GroceryStore[]>([]);
+  const [pantryPrices, setPantryPrices] = useState<PantryPrices | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraStream = useRef<MediaStream | null>(null);
   const uploadInput = useRef<HTMLInputElement | null>(null);
@@ -384,9 +407,6 @@ export default function App() {
           >
             <FaIcon name="fa-copy" />
           </button>
-          <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
-            Reset demo kitchen
-          </button>
           <label className="look-switch">
             Look
             <select value={look} onChange={(event) => changeLook(event.target.value as Look)}>
@@ -401,16 +421,24 @@ export default function App() {
       </header>
 
       <section className="panel demo-banner no-print">
-        <strong>Sample kitchen.</strong> Preferences, pantry counts, and a saved week live in the demo
-        household. Reset restores the seeded data. Sign-in and family roles are a later slice.
+        <div>
+          <strong>Demo kitchen.</strong> Preferences, pantry counts, and a saved week live in the demo
+          household. Reset restores the seeded data. Sign-in and family roles are a later slice.
+        </div>
+        <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
+          Reset demo kitchen
+        </button>
       </section>
 
-      {error ? <p className="error no-print">{error}</p> : null}
+      {error ? (
+        <section className="panel error-banner no-print">
+          <p className="error">{error}</p>
+        </section>
+      ) : null}
 
       <section className="panel toggles">
         <div className="constraints-heading">
-          <p className="kicker">Dietary toggles</p>
-          <h2>Household constraints</h2>
+          <p className="kicker">Dietary toggles and weekly budget</p>
           <p className="muted constraints-note">
             Meals that conflict with a toggle are turned off and drop out of the grocery list.
           </p>
@@ -447,19 +475,21 @@ export default function App() {
           />
           Gluten-free
         </label>
-        <label className="budget">
-          Weekly budget
-          <span className="budget-field">
-            <span aria-hidden="true">$</span>
-            <input
-              type="number"
-              min={20}
-              step={5}
-              value={household.weekly_budget}
-              onChange={(event) => toggleSetting("weekly_budget", Number(event.target.value))}
-            />
-          </span>
-        </label>
+        <div className="budget-row">
+          <label className="budget">
+            Weekly budget
+            <span className="budget-field">
+              <span aria-hidden="true">$</span>
+              <input
+                type="number"
+                min={20}
+                step={5}
+                value={household.weekly_budget}
+                onChange={(event) => toggleSetting("weekly_budget", Number(event.target.value))}
+              />
+            </span>
+          </label>
+        </div>
       </section>
 
       <nav className="tabs no-print" aria-label="Planner sections">
@@ -476,13 +506,14 @@ export default function App() {
           <div className="section-head">
             <div>
               <p className="kicker">Week of {plan.week_start}</p>
-              <h2>Saved meal plan</h2>
             </div>
             <p className="muted">Assign breakfast, lunch, and dinner for each day.</p>
           </div>
           <div className="week-grid">
-            {DAYS.map((day, dayIndex) => (
-              <article key={day} className="day-card">
+            {DAYS.map((day, dayIndex) => {
+              const pastDay = isPastDay(plan.week_start, dayIndex);
+              return (
+              <article key={day} className={pastDay ? "day-card past-day" : "day-card"}>
                 <h3>{day}</h3>
                 {MEALS.map((meal) => {
                   const slot = slotsByDay.get(`${dayIndex}-${meal}`);
@@ -492,7 +523,7 @@ export default function App() {
                       <span>{meal}</span>
                       <select
                         value={slot?.recipe_id ?? ""}
-                        disabled={busy}
+                        disabled={busy || pastDay}
                         onChange={(event) =>
                           run(async () => {
                             const value = event.target.value;
@@ -515,11 +546,11 @@ export default function App() {
                   );
                 })}
               </article>
-            ))}
+              );
+            })}
           </div>
           <div className="history">
-            <p className="kicker">Earlier weeks</p>
-            <h3>Meal plan history</h3>
+            <p className="kicker">Meal plan history</p>
             {history.weeks.length ? (
               <>
                 <label className="history-picker">
@@ -571,6 +602,7 @@ export default function App() {
       {showRecipes ? (
         <RecipesPanel
           recipes={recipes}
+          pantry={pantry}
           busy={busy}
           printMode={Boolean(printPreview)}
           openInstructions={openInstructions}
@@ -611,6 +643,13 @@ export default function App() {
             })
           }
           onCamera={openPhotoDialog}
+          onPrices={() =>
+            run(async () => {
+              setPantryPrices(await api.pantryPrices());
+              setTab("Pantry");
+            })
+          }
+          prices={pantryPrices}
         />
       ) : null}
 
@@ -618,8 +657,7 @@ export default function App() {
         <section className="panel print-section">
           <div className="section-head">
             <div>
-              <p className="kicker">Aisle grouped</p>
-              <h2>Grocery list</h2>
+              <p className="kicker">Grocery list grouped by aisle</p>
             </div>
             <div>
               <p className="muted">Built from the saved week, minus pantry counts, after dietary toggles.</p>
@@ -659,8 +697,7 @@ export default function App() {
         <section className="panel kitchen-ai">
           <div className="section-head">
             <div>
-              <p className="kicker">Microsoft Foundry AI Features</p>
-              <h2>Kitchen AI</h2>
+              <p className="kicker">Kitchen AI powered by Microsoft Foundry</p>
               <p className="muted">
                 The core planner works with AI off. Foundry adds recipe import, photo scan, grocery
                 cost estimates, and model-backed meal suggestions.
@@ -759,6 +796,95 @@ export default function App() {
               <FaIcon name="fa-camera" />
               Take / Upload Photo
             </button>
+          </article>
+
+          <article className="ai-block">
+            <p className="kicker">Nearby grocery store</p>
+            <h3>Look up a store and price pantry items</h3>
+            <p className="muted">
+              Search for a nearby grocery store, save it as the household preference, then request
+              approximate prices for the items currently in the pantry.
+            </p>
+            <form
+              className="stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                run(async () => {
+                  setStoreResults(await api.lookupStores(storeQuery));
+                });
+              }}
+            >
+              <label>
+                Store or city
+                <input
+                  value={storeQuery}
+                  onChange={(event) => setStoreQuery(event.target.value)}
+                  placeholder="Chicago"
+                />
+              </label>
+              <button className="btn" disabled={busy}>
+                <FaIcon name="fa-magnifying-glass" />
+                Look up stores
+              </button>
+            </form>
+            {household.preferred_store_name ? (
+              <p className="muted">
+                Preferred store: {household.preferred_store_name}
+                {household.preferred_store_location ? ` · ${household.preferred_store_location}` : ""}
+              </p>
+            ) : (
+              <p className="muted">No grocery store is saved yet.</p>
+            )}
+            {storeResults.length ? (
+              <div className="suggest-list">
+                {storeResults.map((store) => (
+                  <article key={`${store.name}-${store.location}`} className="suggest-card">
+                    <h3>{store.name}</h3>
+                    <p>{store.location}</p>
+                    <button
+                      className="btn"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          await api.saveStore({
+                            preferred_store_name: store.name,
+                            preferred_store_location: store.location,
+                          });
+                        })
+                      }
+                    >
+                      Save as preferred store
+                    </button>
+                  </article>
+                ))}
+              </div>
+            ) : null}
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  setPantryPrices(await api.pantryPrices());
+                })
+              }
+            >
+              <FaIcon name="fa-tags" />
+              Price pantry items
+            </button>
+            {pantryPrices ? (
+              <div className="scan-results">
+                <p className="muted">
+                  Approximate pantry total at {pantryPrices.store_name}: ${pantryPrices.estimated_total.toFixed(2)}
+                </p>
+                <ul>
+                  {pantryPrices.items.map((item) => (
+                    <li key={`${item.name}-${item.unit}`}>
+                      {item.quantity} {item.unit} {item.name}: ${item.estimated_price.toFixed(2)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </article>
         </section>
       ) : null}
@@ -954,6 +1080,7 @@ export default function App() {
 
 function RecipesPanel({
   recipes,
+  pantry,
   busy,
   printMode,
   openInstructions,
@@ -962,6 +1089,7 @@ function RecipesPanel({
   onDelete,
 }: {
   recipes: Recipe[];
+  pantry: PantryItem[];
   busy: boolean;
   printMode: boolean;
   openInstructions: Record<number, boolean>;
@@ -972,16 +1100,29 @@ function RecipesPanel({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState<RecipeDraft>(emptyDraft());
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [fromPantry, setFromPantry] = useState<Record<number, boolean>>({});
+  const visibleRecipes = recipes.filter((recipe) => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return true;
+    return (
+      recipe.title.toLowerCase().includes(needle) ||
+      recipe.description.toLowerCase().includes(needle) ||
+      recipe.ingredients.some((item) => item.name.toLowerCase().includes(needle))
+    );
+  });
 
   function startCreate() {
     setEditingId(null);
     setDraft(emptyDraft());
+    setFromPantry({});
     setOpen(true);
   }
 
   function startEdit(recipe: Recipe) {
     setEditingId(recipe.id);
     setDraft(draftFromRecipe(recipe));
+    setFromPantry({});
     setOpen(true);
   }
 
@@ -1021,8 +1162,7 @@ function RecipesPanel({
     <section className="panel print-section">
       <div className="section-head">
         <div>
-          <p className="kicker">Catalog</p>
-          <h2>Recipes</h2>
+          <p className="kicker">Recipe Catalog</p>
         </div>
         {open ? (
           <div className="top-actions no-print">
@@ -1158,13 +1298,55 @@ function RecipesPanel({
               </button>
             </div>
             {draft.ingredients.map((item, index) => (
-              <div key={index} className="ingredient-row">
+              <div key={index} className="ingredient-block">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(fromPantry[index])}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setFromPantry((current) => ({ ...current, [index]: checked }));
+                      if (checked && pantry[0]) {
+                        updateIngredient(index, {
+                          name: pantry[0].name,
+                          quantity: pantry[0].quantity,
+                          unit: pantry[0].unit,
+                          aisle: pantry[0].aisle,
+                        });
+                      }
+                    }}
+                  />
+                  Use a pantry item
+                </label>
+              <div className="ingredient-row">
+                {fromPantry[index] ? (
+                  <select
+                    value={item.name}
+                    onChange={(event) => {
+                      const chosen = pantry.find((pantryItem) => pantryItem.name === event.target.value);
+                      if (!chosen) return;
+                      updateIngredient(index, {
+                        name: chosen.name,
+                        quantity: chosen.quantity,
+                        unit: chosen.unit,
+                        aisle: chosen.aisle,
+                      });
+                    }}
+                  >
+                    {pantry.map((pantryItem) => (
+                      <option key={pantryItem.id} value={pantryItem.name}>
+                        {pantryItem.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
                 <input
                   value={item.name}
                   placeholder="Ingredient"
                   onChange={(event) => updateIngredient(index, { name: event.target.value })}
                   required={index === 0}
                 />
+                )}
                 <input
                   type="number"
                   min={0}
@@ -1208,13 +1390,23 @@ function RecipesPanel({
                   <FaIcon name="fa-trash-can" />
                 </button>
               </div>
+              </div>
             ))}
           </div>
         </form>
       ) : null}
 
+      <label className="recipe-search no-print">
+        Search recipes
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Title, description, or ingredient"
+        />
+      </label>
+
       <div className="recipe-grid">
-        {recipes.map((recipe) => (
+        {visibleRecipes.map((recipe) => (
           <article
             key={recipe.id}
             className={recipe.conflicts.length ? "recipe-card unavailable" : "recipe-card"}
@@ -1246,16 +1438,18 @@ function RecipesPanel({
               cook {recipe.cook_minutes} min
             </p>
             <div className="chips">
-              {recipe.tags.map((tag) => (
-                <span key={tag} className="chip">
-                  {tag}
+              {recipeDietaryLabels(recipe).map((label) => (
+                <span key={label} className="chip">
+                  {label}
                 </span>
               ))}
-              {recipe.allergens.map((tag) => (
-                <span key={tag} className="chip chip-warn">
-                  {tag}
-                </span>
-              ))}
+              {recipe.tags
+                .filter((tag) => tag.toLowerCase() !== "vegetarian")
+                .map((tag) => (
+                  <span key={tag} className="chip">
+                    {tag}
+                  </span>
+                ))}
             </div>
             {recipe.conflicts.length ? <em>Unavailable: {recipe.conflicts.join(", ")}</em> : null}
             <ul>
@@ -1291,6 +1485,8 @@ function PantryPanel({
   onUpdate,
   onDelete,
   onCamera,
+  onPrices,
+  prices,
 }: {
   items: PantryItem[];
   busy: boolean;
@@ -1298,6 +1494,8 @@ function PantryPanel({
   onUpdate: (id: number, payload: Omit<PantryItem, "id">) => void;
   onDelete: (item: PantryItem) => void;
   onCamera: () => void;
+  onPrices: () => void;
+  prices: PantryPrices | null;
 }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -1308,8 +1506,7 @@ function PantryPanel({
     <section className="panel print-section">
       <div className="section-head">
         <div>
-          <p className="kicker">On hand</p>
-          <h2>Pantry</h2>
+          <p className="kicker">Pantry items on hand</p>
         </div>
         <p className="muted">Grocery quantities decrease when the pantry already contains an item.</p>
       </div>
@@ -1352,7 +1549,32 @@ function PantryPanel({
         >
           <FaIcon name="fa-camera" />
         </button>
+        <button
+          type="button"
+          className="btn icon-btn"
+          onClick={onPrices}
+          disabled={busy}
+          aria-label="Price pantry items at the preferred grocery store"
+          title="Price pantry items"
+        >
+          <FaIcon name="fa-tags" />
+        </button>
       </form>
+      {prices ? (
+        <div className="scan-results">
+          <p className="muted">
+            Approximate pantry total at {prices.store_name}
+            {prices.store_location ? ` · ${prices.store_location}` : ""}: ${prices.estimated_total.toFixed(2)}
+          </p>
+          <ul>
+            {prices.items.map((item) => (
+              <li key={`${item.name}-${item.unit}`}>
+                {item.quantity} {item.unit} {item.name}: ${item.estimated_price.toFixed(2)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="table-wrap">
         <table>

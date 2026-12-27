@@ -65,6 +65,15 @@ def ensure_schema() -> None:
     if "instructions" not in columns:
         with engine.begin() as connection:
             connection.execute(text("ALTER TABLE recipes ADD COLUMN instructions TEXT DEFAULT ''"))
+    if "households" in inspector.get_table_names():
+        household_columns = {column["name"] for column in inspector.get_columns("households")}
+        with engine.begin() as connection:
+            if "preferred_store_name" not in household_columns:
+                connection.execute(text("ALTER TABLE households ADD COLUMN preferred_store_name VARCHAR(160) DEFAULT ''"))
+            if "preferred_store_location" not in household_columns:
+                connection.execute(
+                    text("ALTER TABLE households ADD COLUMN preferred_store_location VARCHAR(160) DEFAULT ''")
+                )
 
 
 def get_db() -> Generator[Session, None, None]:

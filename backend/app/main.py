@@ -41,7 +41,10 @@ from app.schemas import (
     DietarySettings,
     FeatureFlags,
     GroceryListOut,
+    GroceryStoreOut,
     HouseholdOut,
+    PantryPriceOut,
+    StorePreference,
     MealPlanHistoryOut,
     MealPlanOut,
     MealSlotIn,
@@ -55,6 +58,7 @@ from app.schemas import (
     RecipeOut,
 )
 from app.seed import DEMO_SLUG, bootstrap, seed_demo_kitchen
+from app.stores import estimate_pantry_prices, lookup_stores
 
 
 @asynccontextmanager
@@ -107,6 +111,8 @@ def household_out(household: Household) -> HouseholdOut:
         dairy_free=household.dairy_free,
         vegetarian=household.vegetarian,
         gluten_free=household.gluten_free,
+        preferred_store_name=household.preferred_store_name or "",
+        preferred_store_location=household.preferred_store_location or "",
         demo_mode=household.slug == DEMO_SLUG,
     )
 
@@ -151,6 +157,34 @@ def patch_settings(
 def reset_demo(db: Session = Depends(get_db)) -> HouseholdOut:
     household = seed_demo_kitchen(db)
     return household_out(household)
+
+
+@app.patch("/api/household/store", response_model=HouseholdOut)
+def patch_store(
+    payload: StorePreference,
+    db: Session = Depends(get_db),
+    household: Household = Depends(current_household),
+) -> HouseholdOut:
+    household.preferred_store_name = payload.preferred_store_name.strip()
+    household.preferred_store_location = payload.preferred_store_location.strip()
+    db.commit()
+    db.refresh(household)
+    return household_out(household)
+
+
+@app.get("/api/grocery-stores", response_model=list[GroceryStoreOut])
+def grocery_stores(q: str = Query(default="")) -> list[GroceryStoreOut]:
+    return lookup_stores(q)
+
+
+@app.get("/api/pantry/prices", response_model=PantryPriceOut)
+def pantry_prices(
+    db: Session = Depends(get_db),
+    household: Household = Depends(current_household),
+) -> PantryPriceOut:
+    if not (household.preferred_store_name or "").strip():
+        raise HTTPException(status_code=400, detail="Choose a nearby grocery store before requesting prices.")
+    return estimate_pantry_prices(household, list_pantry(db, household.id))
 
 
 @app.get("/api/recipes", response_model=list[RecipeOut])
