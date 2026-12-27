@@ -184,6 +184,11 @@ th {
   margin: 0;
 }
 
+.notice-warn {
+  color: var(--bad);
+  font-weight: 600;
+}
+
 .panel {
   border: 1px solid var(--line);
   border-radius: 1.25rem;
@@ -327,6 +332,10 @@ select {
   align-items: center;
   justify-content: flex-end;
   gap: 0.6rem;
+}
+
+.pantry-actions .btn {
+  white-space: nowrap;
 }
 
 .pantry-form input,
@@ -753,6 +762,10 @@ td input {
   margin: 0 0 1rem;
 }
 
+.scan-results ul {
+  margin: 0;
+}
+
 .aisle-card ul,
 .recipe-card ul,
 .suggest-list {
@@ -1019,6 +1032,10 @@ td {
   th,
   .slot span {
     color: #3d4450;
+  }
+
+  .notice-warn {
+    color: #8f342c;
   }
 
   .slot.unavailable,
