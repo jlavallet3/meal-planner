@@ -415,6 +415,11 @@ select {
   display: block;
 }
 
+.history-day ul {
+  margin: 0.15rem 0 0.55rem;
+  padding-left: 1.15rem;
+}
+
 .photo-dialog {
   width: min(36rem, 100%);
   display: grid;
@@ -459,9 +464,12 @@ select {
 }
 
 .kitchen-ai .stack,
-.kitchen-ai .photo-scan,
 .kitchen-ai .scan-results {
   margin: 0;
+}
+
+.kitchen-ai .photo-scan {
+  margin: 1.1rem 0 0;
 }
 
 .ai-toggle {
