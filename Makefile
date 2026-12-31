@@ -1,4 +1,4 @@
-.PHONY: backend frontend test install
+.PHONY: backend frontend test install image
 
 install:
 	python3 -m venv backend/.venv
@@ -14,3 +14,6 @@ frontend:
 test:
 	cd backend && .venv/bin/pytest -q
 	cd frontend && npm run build
+
+image:
+	docker build -t meal-planner:local .

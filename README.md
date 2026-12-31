@@ -16,16 +16,20 @@ Tracked by [lavallet.net issue #6](https://github.com/jlavallet3/lavallet.net/is
 - Optional Microsoft Foundry hooks for structured recipe URL import, budget-friendly meal suggestions, and pantry photo scan
 - The core planner works with AI features disabled
 
-## What is intentionally not deployed yet
+## What 0.1.0 hosts, and what still comes later
 
-This repository does **not** provision or deploy:
+GitHub Actions can deploy this slice to Azure Container Apps:
+
+- A **development** app on every push to `main`
+- A **production** app when you publish a GitHub release such as `v0.1.0`
+
+This repository still does **not** provision:
 
 - Azure SQL Database
-- Azure Container Apps
 - Microsoft Foundry
-- Any other cloud resource
+- The custom domain `meals.lavallet.net`
 
-The `lavallet.net` project card stays **In Progress**. Live hosting, Azure SQL, and Foundry credentials come later.
+SQLite stays inside the container. A restart or scale-to-zero event resets Demo Mode data. That is accepted for 0.1.0. Foundry stays off in both environments (`FOUNDRY_ENABLED=false`).
 
 ## Run locally
 
@@ -102,7 +106,7 @@ cd backend
 .venv/bin/pytest -q
 ```
 
-The tests cover demo defaults, aisle grouping, pantry subtraction, meal-plan edits, nut-free and vegetarian toggles changing the grocery list, planner routes with AI disabled, demo reset, and demo isolation from the unused family household.
+The tests cover demo defaults, aisle grouping, pantry subtraction, meal-plan edits, nut-free and vegetarian toggles changing the grocery list, planner routes with AI disabled, demo reset, demo isolation from the unused family household, and serving the built React app next to `/api`.
 
 Frontend production build:
 
@@ -110,3 +114,88 @@ Frontend production build:
 cd frontend
 npm run build
 ```
+
+After that build, `uvicorn` can also serve the React files from `frontend/dist` on port 8000. Day-to-day local work still uses the Vite dev server on port 5173.
+
+## Deploy to Azure Container Apps
+
+This section is written for someone coming from Azure DevOps. The GitHub names map like this:
+
+| Azure DevOps | GitHub Actions here |
+| --- | --- |
+| YAML pipeline | Workflow file under `.github/workflows` |
+| Environment with approvals | GitHub Environment (`development`, `production`) |
+| Service connection | OpenID Connect login (`azure/login`) using `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` |
+| ARM / Bicep deploy task | `az deployment group create` against `infra/main.bicep` |
+| Azure Container Registry | GitHub Container Registry (`ghcr.io/jlavallet3/meal-planner`) |
+
+Do not put the Azure subscription ID in `.env`. The meal planner never reads it. Deployment reads the GitHub repository secrets. `.env` is gitignored and is only for local Foundry or database overrides.
+
+### What gets created
+
+The Bicep in `infra/` is modular so a later Foundry module can be added without rewriting the apps. One deployment creates or updates:
+
+| Resource | Name |
+| --- | --- |
+| Log Analytics workspace | `log-meal-planner` |
+| Container Apps environment | `cae-meal-planner` |
+| Development Container App | `ca-meal-planner-dev` |
+| Production Container App | `ca-meal-planner-prod` |
+
+Both apps share `cae-meal-planner` in resource group `rg-lavallet-portfolio` in `eastus2`. Each app uses the Consumption plan, 0.25 vCPU, 0.5 GiB memory, minimum replicas 0, and maximum replicas 1. Maximum replicas stays at 1 so every visitor shares the same in-container SQLite file.
+
+Default URLs follow this pattern. Azure fills in the environment unique ID when `cae-meal-planner` is first created:
+
+- Development: `https://ca-meal-planner-dev.<unique-id>.eastus2.azurecontainerapps.io`
+- Production: `https://ca-meal-planner-prod.<unique-id>.eastus2.azurecontainerapps.io`
+
+The production custom domain is **not** bound in this slice. After the first production deploy, add `meals.lavallet.net` and the free managed certificate in the Azure portal, then create the DNS records at the outside registrar.
+
+### Logging cost
+
+The Container Apps environment writes console and system logs to `log-meal-planner`. `Microsoft.OperationalInsights` is already registered, and stored logs are what you query when a revision fails to start. The workspace uses 30-day retention and a **1 GB daily ingestion cap** so a noisy revision cannot run up a surprise bill. Live log streaming in the portal still works if the cap is reached. The environment itself has no hourly charge on Consumption. Scale-to-zero means idle apps cost nothing for compute. Each subscription also has a monthly Container Apps free grant for vCPU-seconds, GiB-seconds, and requests.
+
+### How a change reaches each environment
+
+1. Open a pull request. The **CI** workflow runs backend tests, builds the frontend, builds the production container image, and compiles the Bicep. CI does not deploy.
+2. Merge to `main`. The **Deploy development** workflow runs the same tests, builds `ghcr.io/jlavallet3/meal-planner:<commit-sha>`, pushes that tag, and deploys it to `ca-meal-planner-dev`. The `development` environment only allows deployments from `main`.
+3. When development looks right, publish a GitHub release whose tag looks like `v0.1.0`. The **Deploy production** workflow takes the commit SHA of that tag and deploys **the same image** that `main` already built. It does not rebuild. The `production` environment requires reviewer `jlavallet3` and only accepts tags that match `v*`.
+
+To cut `v0.1.0`:
+
+1. Confirm the development URL is healthy.
+2. On GitHub, open **Releases** → **Draft a new release**.
+3. Choose tag `v0.1.0` from `main`.
+4. Publish the release.
+5. Approve the production deployment when GitHub asks.
+
+Every Azure login job sets `environment: development` or `environment: production`. The federated credential trusts only those two environment names.
+
+### Custom domains survive redeploys
+
+A Container App deployment is a declared goal state. If Bicep omitted `customDomains`, Azure would remove `meals.lavallet.net` and its certificate the next time production deployed. The workflow therefore asks Azure whether the app already exists and passes `containerAppExists=true`. The container app module then copies the current `customDomains` array forward and only changes the image and the settings this slice owns. Environment certificates added later are separate child resources and are left in place by the incremental deployment.
+
+### One-time GHCR visibility step
+
+The first push creates `ghcr.io/jlavallet3/meal-planner` as a **private** package. Container Apps pulls with no registry username or password, so the package must be public.
+
+1. Merge to `main` and let **Deploy development** push the first image.
+2. The workflow then checks whether the image is publicly pullable. If it is still private, the job fails **before** Azure is changed and prints this reminder.
+3. On GitHub, open your profile → **Packages** → `meal-planner` → **Package settings**.
+4. Under **Danger Zone**, choose **Change visibility** → **Public**. Confirm the package name. GitHub does not let you make a public container package private again.
+5. Re-run the failed **Deploy development** workflow. The image is already in GHCR; only visibility needed to change.
+
+If a later deploy cannot pull the image, the same check fails with that message.
+
+### Data resets in 0.1.0
+
+Each Container App stores SQLite at `/data/meal_planner.db` inside the replica. Scale-to-zero, a new revision, or a platform restart creates a fresh filesystem, recreates the schema, and seeds Demo Mode again. Azure SQL comes in a later issue.
+
+### First push to `main` after this work merges
+
+1. CI runs on the merge commit.
+2. **Deploy development** tests, builds, and pushes `ghcr.io/jlavallet3/meal-planner:<sha>`.
+3. That first push creates a private GHCR package, so the public-pull check fails and Azure is left unchanged.
+4. Make the package public, then re-run **Deploy development**.
+5. The re-run creates `log-meal-planner`, `cae-meal-planner`, and `ca-meal-planner-dev`, then waits for `/api/health`.
+6. Production stays undeployed until you publish a `v*` release and approve the `production` environment.
