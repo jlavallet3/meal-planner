@@ -12,6 +12,7 @@ def client(tmp_path, monkeypatch):
     db_path = tmp_path / "planner.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path}")
     monkeypatch.setenv("FOUNDRY_ENABLED", "false")
+    monkeypatch.setenv("STATIC_DIR", str(tmp_path / "no-frontend-build"))
     monkeypatch.delenv("FOUNDRY_ENDPOINT", raising=False)
     monkeypatch.delenv("FOUNDRY_API_KEY", raising=False)
     monkeypatch.delenv("FOUNDRY_DEPLOYMENT", raising=False)

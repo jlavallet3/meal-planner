@@ -22,6 +22,10 @@ frontend/.vite/
 *.sqlite3
 backend/data/
 
+# Bicep compile output
+infra/main.json
+infra/modules/*.json
+
 # OS / editor
 .DS_Store
 .idea/

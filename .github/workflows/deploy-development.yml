@@ -1,0 +1,95 @@
+name: Deploy development
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: ghcr.io/jlavallet3/meal-planner
+  RESOURCE_GROUP: rg-lavallet-portfolio
+  LOCATION: eastus2
+  CONTAINER_APP_NAME: ca-meal-planner-dev
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          python -m pip install -r requirements.txt
+          pytest -q
+      - name: Frontend build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Compile Bicep
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push commit-tagged image
+        id: meta
+        run: |
+          IMAGE="${IMAGE_NAME}:${GITHUB_SHA}"
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${IMAGE}" \
+            -t "${IMAGE_NAME}:main" \
+            .
+          docker push "${IMAGE}"
+          docker push "${IMAGE_NAME}:main"
+          echo "image=${IMAGE}" >> "${GITHUB_OUTPUT}"
+      - name: Confirm the image is publicly pullable
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: bash .github/scripts/check-ghcr-public.sh
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy development Container App
+        env:
+          CONTAINER_IMAGE: ${{ needs.build-and-push.outputs.image }}
+          DEPLOYMENT_NAME: meal-planner-development
+        run: bash .github/scripts/deploy-container-app.sh

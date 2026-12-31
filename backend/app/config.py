@@ -4,7 +4,9 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = BACKEND_ROOT.parent
 DEFAULT_SQLITE_PATH = BACKEND_ROOT / "data" / "meal_planner.db"
+DEFAULT_STATIC_DIR = REPO_ROOT / "frontend" / "dist"
 
 
 class Settings(BaseSettings):
@@ -16,6 +18,7 @@ class Settings(BaseSettings):
 
     database_url: str = f"sqlite:///{DEFAULT_SQLITE_PATH}"
     default_household_slug: str = "demo"
+    static_dir: str = str(DEFAULT_STATIC_DIR)
     foundry_enabled: str = ""
     foundry_endpoint: str = ""
     foundry_api_key: str = ""
@@ -35,6 +38,22 @@ class Settings(BaseSettings):
         if flag in {"1", "true", "yes", "on"}:
             return credentials_present
         return credentials_present
+
+    def resolved_static_dir(self) -> Path | None:
+        """Return the built frontend directory when it exists.
+
+        Local Vite development does not need this path. Production images set
+        STATIC_DIR to the copied frontend build.
+        """
+        raw = self.static_dir.strip()
+        if not raw:
+            return None
+        path = Path(raw).expanduser()
+        if not path.is_absolute():
+            path = (BACKEND_ROOT / path).resolve()
+        if path.is_dir() and (path / "index.html").is_file():
+            return path
+        return None
 
 
 @lru_cache

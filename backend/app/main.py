@@ -61,6 +61,7 @@ from app.schemas import (
     RecipeOut,
 )
 from app.seed import DEMO_SLUG, bootstrap, seed_demo_kitchen
+from app.static_frontend import attach_frontend
 from app.stores import estimate_pantry_prices, lookup_stores
 
 
@@ -446,3 +447,6 @@ async def ai_scan_pantry(photo: UploadFile = File(...)) -> PantryScanOut:
         items=items,
         notes=notes or "Review and edit the proposed pantry fields before placing them in the pantry.",
     )
+
+
+attach_frontend(app)
