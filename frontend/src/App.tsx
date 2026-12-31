@@ -72,14 +72,20 @@ function FaIcon({ name }: { name: string }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />;
 }
 
-function PrintPreviewButton({ onClick }: { onClick: () => void }) {
+function PrintPreviewButton({
+  onClick,
+  label = "Print preview",
+}: {
+  onClick: () => void;
+  label?: string;
+}) {
   return (
     <button
       type="button"
       className="btn icon-btn no-print"
       onClick={onClick}
-      aria-label="Print preview"
-      title="Print preview"
+      aria-label={label}
+      title={label}
     >
       <FaIcon name="fa-print" />
     </button>
@@ -190,6 +196,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [importUrl, setImportUrl] = useState("");
   const [printPreview, setPrintPreview] = useState(false);
+  const [printRecipeId, setPrintRecipeId] = useState<number | null>(null);
   const [cameraHelp, setCameraHelp] = useState(false);
   const [photoDialog, setPhotoDialog] = useState<"closed" | "choose" | "camera" | "preview">("closed");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -310,12 +317,14 @@ export default function App() {
     });
   }
 
-  function openPrintPreview() {
+  function openPrintPreview(recipeId: number | null = null) {
+    setPrintRecipeId(recipeId);
     setPrintPreview(true);
   }
 
   function closePrintPreview() {
     setPrintPreview(false);
+    setPrintRecipeId(null);
   }
 
   useEffect(() => {
@@ -618,7 +627,7 @@ export default function App() {
             <div>
               <div className="section-kicker-row">
                 <p className="kicker">Week of {plan.week_start}</p>
-                <PrintPreviewButton onClick={openPrintPreview} />
+                <PrintPreviewButton onClick={() => openPrintPreview()} />
               </div>
               <p className="muted week-assign-note">Assign breakfast, lunch, and dinner for each day.</p>
             </div>
@@ -769,6 +778,7 @@ export default function App() {
           pantry={pantry}
           busy={busy}
           printMode={printPreview}
+          printRecipeId={printRecipeId}
           onPrint={openPrintPreview}
           openInstructions={openInstructions}
           onToggleInstructions={(id) =>
@@ -799,7 +809,7 @@ export default function App() {
           grocery={grocery}
           budget={household.weekly_budget}
           printMode={printPreview}
-          onPrint={openPrintPreview}
+          onPrint={() => openPrintPreview()}
           onCreate={(payload) => run(async () => { await api.createPantry(payload); })}
           onUpdate={(id, payload) => run(async () => { await api.updatePantry(id, payload); })}
           onDelete={(item) =>
@@ -835,7 +845,7 @@ export default function App() {
                     ? "for the current week"
                     : `for future week ${grocery.week_start}`}
                 </p>
-                <PrintPreviewButton onClick={openPrintPreview} />
+                <PrintPreviewButton onClick={() => openPrintPreview()} />
               </div>
             </div>
             <div>
@@ -1336,6 +1346,7 @@ function RecipesPanel({
   pantry,
   busy,
   printMode,
+  printRecipeId,
   openInstructions,
   onToggleInstructions,
   onPrint,
@@ -1346,9 +1357,10 @@ function RecipesPanel({
   pantry: PantryItem[];
   busy: boolean;
   printMode: boolean;
+  printRecipeId: number | null;
   openInstructions: Record<number, boolean>;
   onToggleInstructions: (id: number) => void;
-  onPrint: () => void;
+  onPrint: (recipeId?: number | null) => void;
   onSave: (id: number | null, payload: RecipeDraft) => void;
   onDelete: (recipe: Recipe) => void;
 }) {
@@ -1358,7 +1370,7 @@ function RecipesPanel({
   const [query, setQuery] = useState("");
   const [fromPantry, setFromPantry] = useState<Record<number, boolean>>({});
   const visibleRecipes = recipes.filter((recipe) => {
-    if (printMode) return true;
+    if (printMode) return printRecipeId == null || recipe.id === printRecipeId;
     const needle = query.trim().toLowerCase();
     if (!needle) return true;
     return (
@@ -1416,11 +1428,11 @@ function RecipesPanel({
 
   return (
     <section className="panel print-section">
-      <div className="section-head">
+      <div className={printMode && printRecipeId != null ? "section-head no-print" : "section-head"}>
         <div>
           <div className="section-kicker-row">
             <p className="kicker">Recipe Catalog</p>
-            <PrintPreviewButton onClick={onPrint} />
+            <PrintPreviewButton onClick={() => onPrint()} />
           </div>
         </div>
         {open ? (
@@ -1677,6 +1689,10 @@ function RecipesPanel({
             <header>
               <h3>{recipe.title}</h3>
               <div className="recipe-actions no-print">
+                <PrintPreviewButton
+                  onClick={() => onPrint(recipe.id)}
+                  label={`Print preview for ${recipe.title}`}
+                />
                 <button
                   className="btn icon-btn"
                   onClick={() => startEdit(recipe)}
