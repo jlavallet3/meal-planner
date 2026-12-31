@@ -1091,6 +1091,8 @@ td {
   .recipe-form,
   .modal-backdrop,
   .print-preview-bar,
+  .print-preview-mode .print-preview-bar,
+  .print-preview-actions,
   .look-switch,
   .topbar,
   .toggles,
