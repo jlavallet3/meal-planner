@@ -10,7 +10,7 @@ Tracked by [lavallet.net issue #6](https://github.com/jlavallet3/lavallet.net/is
 - Confirmed recipe and pantry removal
 - A weekly meal plan with earlier-week history, pantry counts, and a grocery list grouped by aisle
 - Dietary toggles, including Nut-free, that turn off conflicting meals and change the grocery list
-- Print preview, then the printer dialog, for the current view or a kitchen packet
+- Print preview, then the printer dialog, for the Week, Recipes, Pantry, and Grocery pages
 - Demo Mode as the default: a pre-seeded sample kitchen in its own household row
 - Local SQLite persistence behind a data-access boundary that can later point at Azure SQL Database
 - Optional Microsoft Foundry hooks for structured recipe URL import, budget-friendly meal suggestions, and pantry photo scan

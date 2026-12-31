@@ -411,15 +411,33 @@ select {
 }
 
 .recipe-card header {
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.recipe-card header h3 {
+  width: 100%;
+  min-width: 0;
+}
+
+.recipe-card .chips {
+  margin-top: 0.65rem;
 }
 
 .recipe-actions {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
-  gap: 0.45rem;
+  justify-content: flex-end;
+  gap: 0.18rem;
   align-items: center;
+  width: 100%;
+}
+
+.recipe-actions .icon-btn {
+  width: 2.05rem;
+  height: 2.05rem;
 }
 
 .history-picker,
@@ -430,7 +448,19 @@ select {
 }
 
 .week-picker {
-  margin: 0 0 1rem;
+  margin: 1.25rem 0 1rem;
+}
+
+.section-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.section-kicker-row .kicker {
+  margin: 0;
 }
 
 .suggest-actions {
@@ -528,6 +558,14 @@ select {
   gap: 0.7rem;
 }
 
+.pantry-note {
+  margin: 0 0 1.35rem;
+}
+
+.print-preview-mode .pantry-table {
+  margin-top: 1.15rem;
+}
+
 .history-card,
 .instructions {
   border: 1px solid var(--line);
@@ -555,6 +593,18 @@ select {
   -webkit-backdrop-filter: blur(10px);
 }
 
+.print-preview-bar .muted {
+  margin-top: 0.45rem;
+}
+
+.print-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+
 .print-preview-mode {
   background: white;
   color: #17191e;
@@ -578,8 +628,114 @@ select {
 
 .print-preview-mode .no-print,
 .print-preview-mode .tabs,
-.print-preview-mode .demo-banner {
+.print-preview-mode .demo-banner,
+.print-preview-mode .topbar,
+.print-preview-mode .toggles,
+.print-preview-mode .error-banner,
+.print-preview-mode .week-assign-note,
+.print-preview-mode .history,
+.print-preview-mode .recipe-search,
+.print-preview-mode .recipe-actions,
+.print-preview-mode .print-section button,
+.print-preview-mode .print-section .btn {
   display: none !important;
+}
+
+.print-preview-mode .print-only {
+  display: inline;
+}
+
+.print-preview-mode .week-grid,
+.print-preview-mode .aisle-grid,
+.print-preview-mode .recipe-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.print-preview-mode .day-card,
+.print-preview-mode .aisle-card,
+.print-preview-mode .recipe-card,
+.print-preview-mode .table-wrap,
+.print-preview-mode table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.print-preview-mode .recipe-card {
+  padding: 1.1rem 0 1.25rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: white;
+}
+
+.print-preview-mode .recipe-print-instructions {
+  margin: 0.75rem 0 0;
+}
+
+.week-print-table,
+.grocery-print-table,
+.pantry-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.week-print-table th,
+.week-print-table td,
+.grocery-print-table td,
+.pantry-table th,
+.pantry-table td {
+  vertical-align: top;
+}
+
+.week-print-table td {
+  width: 33.33%;
+  border-right: 1px solid var(--line);
+}
+
+.week-print-table td:last-child {
+  border-right: 0;
+}
+
+.week-print-day th {
+  padding-top: 0.9rem;
+  font-family: var(--display);
+  border-bottom: 0;
+}
+
+.grocery-print-table td:nth-child(1) {
+  width: 30%;
+}
+
+.grocery-print-table td:nth-child(2),
+.grocery-print-recipes {
+  width: 48%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+
+.grocery-print-table td:nth-child(3) {
+  width: 22%;
+}
+
+.pantry-table th:nth-child(1),
+.pantry-table td:nth-child(1) {
+  width: 36%;
+}
+
+.pantry-table th:nth-child(2),
+.pantry-table td:nth-child(2) {
+  width: 18%;
+}
+
+.pantry-table th:nth-child(3),
+.pantry-table td:nth-child(3) {
+  width: 18%;
+}
+
+.pantry-table th:nth-child(4),
+.pantry-table td:nth-child(4) {
+  width: 28%;
 }
 
 .print-preview-mode .print-preview-bar {
@@ -649,6 +805,10 @@ td input {
 .aisle-grid,
 .recipe-grid {
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.recipe-grid {
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
 }
 
 .day-card.past-day {
@@ -775,6 +935,12 @@ td input {
   align-items: flex-start;
 }
 
+.recipe-card header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
 .section-head > div:first-child {
   display: grid;
   gap: 0.35rem;
@@ -787,6 +953,10 @@ td input {
   align-items: flex-start;
   gap: 0.35rem;
   margin-bottom: 1rem;
+}
+
+.grocery-head > div {
+  width: 100%;
 }
 
 .panel.print-section > .notice {
@@ -957,8 +1127,8 @@ td {
   }
 
   .recipe-card header {
-    flex-direction: row;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .scan-edit-row {
@@ -1002,13 +1172,17 @@ td {
     color-scheme: light;
   }
 
+  html,
   body {
+    min-height: 0;
+    height: auto;
     background: white;
     color: #17191e;
   }
 
   .app {
     width: 100%;
+    min-height: 0;
     padding: 0;
   }
 
@@ -1018,8 +1192,35 @@ td {
   .recipe-form,
   .modal-backdrop,
   .print-preview-bar,
-  .look-switch {
+  .print-preview-mode .print-preview-bar,
+  .print-preview-actions,
+  .look-switch,
+  .topbar,
+  .toggles,
+  .demo-banner,
+  .error-banner,
+  .week-assign-note,
+  .history,
+  .recipe-search,
+  .recipe-actions,
+  .print-section button,
+  .print-section .btn {
     display: none !important;
+  }
+
+  .week-grid,
+  .aisle-grid,
+  .recipe-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .day-card,
+  .aisle-card,
+  .recipe-card,
+  .table-wrap,
+  table {
+    width: 100%;
+    table-layout: fixed;
   }
 
   body {
@@ -1056,9 +1257,13 @@ td {
     box-shadow: none;
     background: white;
     color: #17191e;
-    break-inside: avoid;
+    break-inside: auto;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  .print-section {
+    margin-bottom: 0;
   }
 
   .muted,
