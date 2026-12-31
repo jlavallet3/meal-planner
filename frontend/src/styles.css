@@ -593,6 +593,10 @@ select {
   -webkit-backdrop-filter: blur(10px);
 }
 
+.print-preview-bar .muted {
+  margin-top: 0.45rem;
+}
+
 .print-preview-actions {
   display: flex;
   justify-content: flex-end;
