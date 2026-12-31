@@ -430,7 +430,19 @@ select {
 }
 
 .week-picker {
-  margin: 0 0 1rem;
+  margin: 1.25rem 0 1rem;
+}
+
+.section-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.section-kicker-row .kicker {
+  margin: 0;
 }
 
 .suggest-actions {
@@ -555,6 +567,14 @@ select {
   -webkit-backdrop-filter: blur(10px);
 }
 
+.print-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+
 .print-preview-mode {
   background: white;
   color: #17191e;
@@ -578,8 +598,57 @@ select {
 
 .print-preview-mode .no-print,
 .print-preview-mode .tabs,
-.print-preview-mode .demo-banner {
+.print-preview-mode .demo-banner,
+.print-preview-mode .topbar,
+.print-preview-mode .toggles,
+.print-preview-mode .error-banner,
+.print-preview-mode .week-assign-note,
+.print-preview-mode .history,
+.print-preview-mode .recipe-search,
+.print-preview-mode .recipe-actions,
+.print-preview-mode .print-section button,
+.print-preview-mode .print-section .btn {
   display: none !important;
+}
+
+.print-preview-mode .print-only {
+  display: inline;
+}
+
+.print-preview-mode .week-grid,
+.print-preview-mode .aisle-grid,
+.print-preview-mode .recipe-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.print-preview-mode .day-card,
+.print-preview-mode .aisle-card,
+.print-preview-mode .recipe-card,
+.print-preview-mode .table-wrap,
+.print-preview-mode table {
+  width: 100%;
+}
+
+.print-preview-mode .recipe-card {
+  padding: 1.1rem 0 1.25rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: white;
+}
+
+.print-preview-mode .recipe-print-instructions {
+  margin: 0.75rem 0 0;
+}
+
+.week-print-table th,
+.week-print-table td,
+.grocery-print-table td {
+  vertical-align: top;
+}
+
+.grocery-print-table td {
+  width: 33.33%;
 }
 
 .print-preview-mode .print-preview-bar {
@@ -787,6 +856,10 @@ td input {
   align-items: flex-start;
   gap: 0.35rem;
   margin-bottom: 1rem;
+}
+
+.grocery-head > div {
+  width: 100%;
 }
 
 .panel.print-section > .notice {
@@ -1018,8 +1091,32 @@ td {
   .recipe-form,
   .modal-backdrop,
   .print-preview-bar,
-  .look-switch {
+  .look-switch,
+  .topbar,
+  .toggles,
+  .demo-banner,
+  .error-banner,
+  .week-assign-note,
+  .history,
+  .recipe-search,
+  .recipe-actions,
+  .print-section button,
+  .print-section .btn {
     display: none !important;
+  }
+
+  .week-grid,
+  .aisle-grid,
+  .recipe-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .day-card,
+  .aisle-card,
+  .recipe-card,
+  .table-wrap,
+  table {
+    width: 100%;
   }
 
   body {
