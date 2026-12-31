@@ -421,6 +421,10 @@ select {
   min-width: 0;
 }
 
+.recipe-card .chips {
+  margin-top: 0.65rem;
+}
+
 .recipe-actions {
   display: flex;
   flex-direction: row;
