@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type {
   FeatureFlags,
@@ -642,34 +642,43 @@ export default function App() {
               ))}
             </select>
           </label>
+          {printPreview ? (
+            <table className="week-print-table">
+              <tbody>
+                {DAYS.map((day, dayIndex) => {
+                  const pastDay = isPastDay(plan.week_start, dayIndex);
+                  return (
+                    <Fragment key={day}>
+                      <tr className={pastDay ? "week-print-day past-day" : "week-print-day"}>
+                        <th colSpan={3}>{day}</th>
+                      </tr>
+                      <tr className={pastDay ? "past-day" : undefined}>
+                        {MEALS.map((meal) => {
+                          const slot = slotsByDay.get(`${dayIndex}-${meal}`);
+                          const title = slot?.recipe_title || "Open";
+                          const conflicts = slot?.conflicts.length ? ` (${slot.conflicts.join(", ")})` : "";
+                          const label = meal.charAt(0).toUpperCase() + meal.slice(1);
+                          return (
+                            <td key={meal}>
+                              {label}: {title}
+                              {conflicts}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
           <div className="week-grid">
             {DAYS.map((day, dayIndex) => {
               const pastDay = isPastDay(plan.week_start, dayIndex);
               return (
               <article key={day} className={pastDay ? "day-card past-day" : "day-card"}>
                 <h3>{day}</h3>
-                {printPreview ? (
-                  <table className="week-print-table">
-                    <thead>
-                      <tr>
-                        <th>Breakfast</th>
-                        <th>Lunch</th>
-                        <th>Dinner</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        {MEALS.map((meal) => {
-                          const slot = slotsByDay.get(`${dayIndex}-${meal}`);
-                          const title = slot?.recipe_title || "Open";
-                          const conflicts = slot?.conflicts.length ? ` (${slot.conflicts.join(", ")})` : "";
-                          return <td key={meal}>{`${title}${conflicts}`}</td>;
-                        })}
-                      </tr>
-                    </tbody>
-                  </table>
-                ) : (
-                  MEALS.map((meal) => {
+                {MEALS.map((meal) => {
                     const slot = slotsByDay.get(`${dayIndex}-${meal}`);
                     const unavailable = Boolean(slot?.conflicts.length);
                     return (
@@ -698,12 +707,12 @@ export default function App() {
                         {unavailable ? <em>{slot?.conflicts.join(", ")}</em> : null}
                       </label>
                     );
-                  })
-                )}
+                  })}
               </article>
               );
             })}
           </div>
+          )}
           <div className="history no-print">
             <p className="kicker">Meal plan history</p>
             {history.weeks.length ? (
@@ -853,8 +862,8 @@ export default function App() {
                           <td>
                             {item.quantity} {item.unit} {item.name}
                           </td>
-                          <td>{item.from_recipes.join(", ")}</td>
-                          <td>Approximate cost: ${item.estimated_cost.toFixed(2)}</td>
+                          <td className="grocery-print-recipes">{item.from_recipes.join(", ")}</td>
+                          <td>~${item.estimated_cost.toFixed(2)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1908,7 +1917,7 @@ function PantryPanel({
       ) : null}
 
       <div className="table-wrap">
-        <table>
+        <table className="pantry-table">
           <thead>
             <tr>
               <th>Item</th>
