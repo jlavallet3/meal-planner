@@ -71,6 +71,8 @@ jobs:
       - name: Confirm the image is publicly pullable
         env:
           IMAGE_TAG: ${{ github.sha }}
+          GHCR_OWNER: jlavallet3
+          GHCR_PACKAGE: meal-planner
         run: bash .github/scripts/check-ghcr-public.sh
 
   deploy:

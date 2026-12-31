@@ -47,6 +47,8 @@ jobs:
       - name: Confirm the tested commit image is publicly pullable
         env:
           IMAGE_TAG: ${{ needs.resolve-image.outputs.sha }}
+          GHCR_OWNER: jlavallet3
+          GHCR_PACKAGE: meal-planner
         run: bash .github/scripts/check-ghcr-public.sh
       - name: Sign in to Azure with OIDC
         uses: azure/login@v2
