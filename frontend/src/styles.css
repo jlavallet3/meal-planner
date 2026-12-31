@@ -13,9 +13,10 @@ body[data-look="farmhouse"] {
   --good: #3f6b3a;
   --bad: #8f342c;
   --shadow: 0 16px 40px rgba(84, 62, 38, 0.08);
-  --sans: "Source Sans 3", "Segoe UI", sans-serif;
-  --display: Fraunces, "Source Sans 3", serif;
+  --sans: Lora, Georgia, serif;
+  --display: "Josefin Sans", "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --kicker: "Bree Serif", Georgia, serif;
   --bg-image: url("/backgrounds/farmhouse.jpg?v=2");
   --bg-scrim: rgba(243, 236, 223, 0.22);
   --header-scrim: rgba(255, 253, 248, 0.72);
@@ -161,7 +162,7 @@ h3 {
 
 .kicker {
   margin: 0 0 0.35rem;
-  font-family: var(--mono);
+  font-family: var(--kicker);
   font-size: 1.125rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -182,6 +183,7 @@ th {
 .lede,
 .notice {
   margin: 0;
+  font-family: var(--sans);
 }
 
 .notice-warn {
