@@ -10,7 +10,7 @@ Tracked by [lavallet.net issue #6](https://github.com/jlavallet3/lavallet.net/is
 - Confirmed recipe and pantry removal
 - A weekly meal plan with earlier-week history, pantry counts, and a grocery list grouped by aisle
 - Dietary toggles, including Nut-free, that turn off conflicting meals and change the grocery list
-- Print preview, then the printer dialog, for the current view or a kitchen packet
+- Print preview, then the printer dialog, for the Week, Recipes, Pantry, and Grocery pages
 - Demo Mode as the default: a pre-seeded sample kitchen in its own household row
 - Local SQLite persistence behind a data-access boundary that can later point at Azure SQL Database
 - Optional Microsoft Foundry hooks for structured recipe URL import, budget-friendly meal suggestions, and pantry photo scan
@@ -87,7 +87,7 @@ When Foundry is off:
 - Pantry photo scan returns HTTP 503
 - Budget suggestions fall back to the lowest-cost catalog recipes that match the current toggles
 
-When Foundry is configured, **Take / Upload Photo** opens a choice to use the camera or webcam, or to upload a file. The photo is previewed, **Scan photo** appears under that preview, and Foundry proposes editable pantry fields. **Place in pantry** saves them after review. The Pantry tab camera button opens the same flow. Grocery lines also show an approximate cost while Foundry is enabled. Meal plan history keeps the last five weeks and drops anything older.
+When Foundry is configured, **Take / Upload Photo** opens a choice to use the camera or webcam, or to upload a file. The photo is previewed, **Scan photo** appears under that preview, and Foundry proposes editable pantry fields. **Place in pantry** saves them after review. The Pantry tab camera button opens the same flow. Pantry items keep a price that defaults to $0. **Price all** and the row price buttons set those prices from the saved store, and matching grocery lines then use the pantry unit price. Grocery lines show an approximate cost, and the grocery list warns when that total exceeds the weekly budget. Meal plan history keeps the last five weeks and drops anything older. Store lookup filters a local catalog; this slice does not call a live store autocomplete API.
 
 ## Data access and Azure SQL later
 

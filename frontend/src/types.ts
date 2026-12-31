@@ -32,6 +32,7 @@ export interface PantryItem {
   quantity: number;
   unit: string;
   aisle: string;
+  price: number;
 }
 
 export interface Household {
@@ -93,6 +94,7 @@ export interface MealSuggestion {
   estimated_cost: number;
   reason: string;
   recipe_id: number | null;
+  source_url?: string | null;
 }
 
 export interface MealSuggestions {
@@ -142,9 +144,11 @@ export interface GroceryStore {
 }
 
 export interface PantryPriceItem {
+  id: number;
   name: string;
   quantity: number;
   unit: string;
+  previous_price: number;
   estimated_price: number;
 }
 

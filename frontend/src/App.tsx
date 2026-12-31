@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type {
   FeatureFlags,
@@ -9,6 +9,7 @@ import type {
   Ingredient,
   MealPlan,
   MealPlanHistory,
+  MealSuggestion,
   MealSuggestions,
   MealType,
   PantryItem,
@@ -71,6 +72,26 @@ function FaIcon({ name }: { name: string }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />;
 }
 
+function PrintPreviewButton({
+  onClick,
+  label = "Print preview",
+}: {
+  onClick: () => void;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn icon-btn no-print"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+    >
+      <FaIcon name="fa-print" />
+    </button>
+  );
+}
+
 function isPastDay(weekStart: string, dayIndex: number) {
   const [year, month, day] = weekStart.split("-").map(Number);
   const slotDate = new Date(year, month - 1, day + dayIndex);
@@ -78,6 +99,69 @@ function isPastDay(weekStart: string, dayIndex: number) {
   today.setHours(0, 0, 0, 0);
   return slotDate < today;
 }
+
+function shiftWeek(weekStart: string, weeks: number) {
+  const [year, month, day] = weekStart.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + weeks * 7));
+  return next.toISOString().slice(0, 10);
+}
+
+function upcomingWeeks(currentWeek: string, futureWeeks = 4) {
+  return Array.from({ length: futureWeeks + 1 }, (_, index) => shiftWeek(currentWeek, index));
+}
+
+function GroceryBudgetWarning({ grocery, budget }: { grocery: GroceryList; budget: number }) {
+  if (grocery.estimated_total <= budget) return null;
+  return (
+    <p className="notice notice-warn">
+      This grocery list exceeds the weekly budget of ${budget.toFixed(2)}. Approximate total: $
+      {grocery.estimated_total.toFixed(2)}.
+    </p>
+  );
+}
+
+function catalogRecipeForSuggestion(item: MealSuggestion, recipes: Recipe[]) {
+  if (item.recipe_id) {
+    const byId = recipes.find((recipe) => recipe.id === item.recipe_id);
+    if (byId) return byId;
+  }
+  const title = item.title.trim().toLowerCase();
+  return recipes.find((recipe) => recipe.title.trim().toLowerCase() === title) ?? null;
+}
+
+function PantryPriceTable({ prices }: { prices: PantryPrices }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Previous price</th>
+            <th>New price</th>
+          </tr>
+        </thead>
+        <tbody>
+          {prices.items.map((item) => (
+            <tr key={item.id}>
+              <td>
+                {item.quantity} {item.unit} {item.name}
+              </td>
+              <td>${item.previous_price.toFixed(2)}</td>
+              <td>${item.estimated_price.toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const SUGGESTION_BUTTONS = [
+  { style: "budget", label: "Suggest budget-friendly meals", icon: "fa-lightbulb" },
+  { style: "kid_friendly", label: "Suggest kid-friendly meals", icon: "fa-child" },
+  { style: "elegant", label: "Suggest elegant meals", icon: "fa-gem" },
+  { style: "festive", label: "Suggest festive meals", icon: "fa-gift" },
+] as const;
 
 function recipeDietaryLabels(recipe: Recipe) {
   const allergens = new Set(recipe.allergens.map((item) => item.toLowerCase()));
@@ -107,11 +191,12 @@ export default function App() {
   const [history, setHistory] = useState<MealPlanHistory | null>(null);
   const [grocery, setGrocery] = useState<GroceryList | null>(null);
   const [suggestions, setSuggestions] = useState<MealSuggestions | null>(null);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [importUrl, setImportUrl] = useState("");
-  const [printPacket, setPrintPacket] = useState(false);
-  const [printPreview, setPrintPreview] = useState<"view" | "packet" | null>(null);
+  const [printPreview, setPrintPreview] = useState(false);
+  const [printRecipeId, setPrintRecipeId] = useState<number | null>(null);
   const [cameraHelp, setCameraHelp] = useState(false);
   const [photoDialog, setPhotoDialog] = useState<"closed" | "choose" | "camera" | "preview">("closed");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -124,9 +209,13 @@ export default function App() {
   const [cameraReady, setCameraReady] = useState(0);
   const [lookFade, setLookFade] = useState(false);
   const [historyWeek, setHistoryWeek] = useState("");
+  const [selectedWeek, setSelectedWeek] = useState("");
+  const [currentWeek, setCurrentWeek] = useState("");
+  const selectedWeekRef = useRef("");
   const [storeQuery, setStoreQuery] = useState("");
   const [storeResults, setStoreResults] = useState<GroceryStore[]>([]);
   const [pantryPrices, setPantryPrices] = useState<PantryPrices | null>(null);
+  const [pantryPriceScope, setPantryPriceScope] = useState<"item" | "all" | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cameraStream = useRef<MediaStream | null>(null);
   const uploadInput = useRef<HTMLInputElement | null>(null);
@@ -136,20 +225,24 @@ export default function App() {
     const saved = window.localStorage.getItem("meal-planner-look");
     return saved === "mediterranean" || saved === "bakery" ? saved : "farmhouse";
   });
-  const [confirm, setConfirm] = useState<{ title: string; body: string; action: () => Promise<void> } | null>(
-    null,
-  );
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    body: string;
+    action: () => Promise<void>;
+    confirmLabel?: string;
+  } | null>(null);
 
   async function refresh() {
+    const week = selectedWeekRef.current || undefined;
     const [nextHousehold, nextFeatures, nextRecipes, nextPantry, nextPlan, nextHistory, nextGrocery] =
       await Promise.all([
         api.household(),
         api.features(),
         api.recipes(),
         api.pantry(),
-        api.mealPlan(),
+        api.mealPlan(week),
         api.mealPlanHistory(),
-        api.grocery(),
+        api.grocery(week),
       ]);
     setHousehold(nextHousehold);
     setFeatures(nextFeatures);
@@ -158,6 +251,11 @@ export default function App() {
     setPlan(nextPlan);
     setHistory(nextHistory);
     setGrocery(nextGrocery);
+    if (!selectedWeekRef.current) {
+      selectedWeekRef.current = nextPlan.week_start;
+      setSelectedWeek(nextPlan.week_start);
+      setCurrentWeek(nextPlan.week_start);
+    }
     if (!nextFeatures.foundry_enabled) setAiOn(false);
   }
 
@@ -181,7 +279,7 @@ export default function App() {
   }, [history, historyWeek]);
 
   useEffect(() => {
-    document.body.classList.toggle("print-preview-open", Boolean(printPreview));
+    document.body.classList.toggle("print-preview-open", printPreview);
     return () => document.body.classList.remove("print-preview-open");
   }, [printPreview]);
 
@@ -219,14 +317,14 @@ export default function App() {
     });
   }
 
-  function openPrintPreview(packet = false) {
-    setPrintPacket(packet);
-    setPrintPreview(packet ? "packet" : "view");
+  function openPrintPreview(recipeId: number | null = null) {
+    setPrintRecipeId(recipeId);
+    setPrintPreview(true);
   }
 
   function closePrintPreview() {
-    setPrintPreview(null);
-    setPrintPacket(false);
+    setPrintPreview(false);
+    setPrintRecipeId(null);
   }
 
   useEffect(() => {
@@ -342,6 +440,22 @@ export default function App() {
     setLookFade(true);
   }
 
+  function confirmPriceAllPantry() {
+    if (!(household?.preferred_store_name || "").trim()) {
+      setError("Choose a nearby grocery store before requesting prices.");
+      return;
+    }
+    setConfirm({
+      title: "Price all pantry items?",
+      body: "This sets approximate prices on every item currently in the pantry at the saved grocery store. Those prices then update the grocery list and weekly budget.",
+      confirmLabel: "Price all items",
+      action: async () => {
+        setPantryPrices(await api.pantryPrices());
+        setPantryPriceScope("all");
+      },
+    });
+  }
+
   if (!household || !plan || !grocery || !features || !history) {
     return (
       <main className="shell">
@@ -350,11 +464,11 @@ export default function App() {
     );
   }
 
-  const showWeek = printPacket || tab === "Week";
-  const showRecipes = printPacket || tab === "Recipes";
-  const showPantry = printPacket || tab === "Pantry";
-  const showGrocery = printPacket || tab === "Grocery";
-  const showAi = !printPacket && tab === "Kitchen AI";
+  const showWeek = tab === "Week";
+  const showRecipes = tab === "Recipes";
+  const showPantry = tab === "Pantry";
+  const showGrocery = tab === "Grocery";
+  const showAi = tab === "Kitchen AI";
   const aiEnabled = features.foundry_enabled && aiOn;
 
   return (
@@ -370,12 +484,22 @@ export default function App() {
               Review the page below, then open the printer dialog. The browser preview uses this same layout.
             </p>
           </div>
-          <div className="top-actions">
-            <button className="btn" onClick={closePrintPreview}>
-              Close preview
+          <div className="print-preview-actions">
+            <button
+              className="btn icon-btn"
+              onClick={closePrintPreview}
+              aria-label="Close preview"
+              title="Close preview"
+            >
+              <FaIcon name="fa-xmark" />
             </button>
-            <button className="btn btn-solid" onClick={() => window.print()}>
-              Open printer dialog
+            <button
+              className="btn icon-btn btn-solid"
+              onClick={() => window.print()}
+              aria-label="Open printer dialog"
+              title="Open printer dialog"
+            >
+              <FaIcon name="fa-print" />
             </button>
           </div>
         </div>
@@ -391,22 +515,6 @@ export default function App() {
         </div>
         <div className="top-actions no-print">
           <span className="chip chip-demo">Demo Mode</span>
-          <button
-            className="btn icon-btn"
-            onClick={() => openPrintPreview(false)}
-            aria-label="Print this view"
-            title="Print this view"
-          >
-            <FaIcon name="fa-print" />
-          </button>
-          <button
-            className="btn icon-btn"
-            onClick={() => openPrintPreview(true)}
-            aria-label="Print kitchen packet"
-            title="Print kitchen packet"
-          >
-            <FaIcon name="fa-copy" />
-          </button>
           <label className="look-switch">
             Look
             <select value={look} onChange={(event) => changeLook(event.target.value as Look)}>
@@ -425,7 +533,19 @@ export default function App() {
           <strong>Demo kitchen.</strong> Preferences, pantry counts, and a saved week live in the demo
           household. Reset restores the seeded data. Sign-in and family roles are a later slice.
         </div>
-        <button className="btn" disabled={busy} onClick={() => run(async () => { await api.resetDemo(); })}>
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              selectedWeekRef.current = "";
+              setSelectedWeek("");
+              setPantryPrices(null);
+              setPantryPriceScope(null);
+              await api.resetDemo();
+            })
+          }
+        >
           Reset demo kitchen
         </button>
       </section>
@@ -462,18 +582,18 @@ export default function App() {
         <label className="check">
           <input
             type="checkbox"
-            checked={household.vegetarian}
-            onChange={(event) => toggleSetting("vegetarian", event.target.checked)}
-          />
-          Vegetarian
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
             checked={household.gluten_free}
             onChange={(event) => toggleSetting("gluten_free", event.target.checked)}
           />
           Gluten-free
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={household.vegetarian}
+            onChange={(event) => toggleSetting("vegetarian", event.target.checked)}
+          />
+          Vegetarian
         </label>
         <div className="budget-row">
           <label className="budget">
@@ -505,10 +625,62 @@ export default function App() {
         <section className="panel print-section">
           <div className="section-head">
             <div>
-              <p className="kicker">Week of {plan.week_start}</p>
+              <div className="section-kicker-row">
+                <p className="kicker">Week of {plan.week_start}</p>
+                <PrintPreviewButton onClick={() => openPrintPreview()} />
+              </div>
+              <p className="muted week-assign-note">Assign breakfast, lunch, and dinner for each day.</p>
             </div>
-            <p className="muted">Assign breakfast, lunch, and dinner for each day.</p>
           </div>
+          <label className="week-picker no-print">
+            Week to plan
+            <select
+              value={selectedWeek || plan.week_start}
+              disabled={busy}
+              onChange={(event) => {
+                const week = event.target.value;
+                selectedWeekRef.current = week;
+                setSelectedWeek(week);
+                run(async () => undefined);
+              }}
+            >
+              {upcomingWeeks(currentWeek || plan.week_start).map((week) => (
+                <option key={week} value={week}>
+                  {week === (currentWeek || plan.week_start) ? `Current week · ${week}` : `Future week · ${week}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          {printPreview ? (
+            <table className="week-print-table">
+              <tbody>
+                {DAYS.map((day, dayIndex) => {
+                  const pastDay = isPastDay(plan.week_start, dayIndex);
+                  return (
+                    <Fragment key={day}>
+                      <tr className={pastDay ? "week-print-day past-day" : "week-print-day"}>
+                        <th colSpan={3}>{day}</th>
+                      </tr>
+                      <tr className={pastDay ? "past-day" : undefined}>
+                        {MEALS.map((meal) => {
+                          const slot = slotsByDay.get(`${dayIndex}-${meal}`);
+                          const title = slot?.recipe_title || "Open";
+                          const conflicts = slot?.conflicts.length ? ` (${slot.conflicts.join(", ")})` : "";
+                          const label = meal.charAt(0).toUpperCase() + meal.slice(1);
+                          return (
+                            <td key={meal}>
+                              {label}: {title}
+                              {conflicts}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
           <div className="week-grid">
             {DAYS.map((day, dayIndex) => {
               const pastDay = isPastDay(plan.week_start, dayIndex);
@@ -516,40 +688,41 @@ export default function App() {
               <article key={day} className={pastDay ? "day-card past-day" : "day-card"}>
                 <h3>{day}</h3>
                 {MEALS.map((meal) => {
-                  const slot = slotsByDay.get(`${dayIndex}-${meal}`);
-                  const unavailable = Boolean(slot?.conflicts.length);
-                  return (
-                    <label key={meal} className={unavailable ? "slot unavailable" : "slot"}>
-                      <span>{meal}</span>
-                      <select
-                        value={slot?.recipe_id ?? ""}
-                        disabled={busy || pastDay}
-                        onChange={(event) =>
-                          run(async () => {
-                            const value = event.target.value;
-                            await api.assignSlot(dayIndex, meal, value ? Number(value) : null);
-                          })
-                        }
-                      >
-                        <option value="">Open</option>
-                        {recipes.map((recipe) => {
-                          const blocked = recipe.conflicts.length > 0 && recipe.id !== slot?.recipe_id;
-                          return (
-                            <option key={recipe.id} value={recipe.id} disabled={blocked}>
-                              {blocked ? `${recipe.title} (unavailable)` : recipe.title}
-                            </option>
-                          );
-                        })}
-                      </select>
-                      {unavailable ? <em>{slot?.conflicts.join(", ")}</em> : null}
-                    </label>
-                  );
-                })}
+                    const slot = slotsByDay.get(`${dayIndex}-${meal}`);
+                    const unavailable = Boolean(slot?.conflicts.length);
+                    return (
+                      <label key={meal} className={unavailable ? "slot unavailable" : "slot"}>
+                        <span>{meal}</span>
+                        <select
+                          value={slot?.recipe_id ?? ""}
+                          disabled={busy || pastDay}
+                          onChange={(event) =>
+                            run(async () => {
+                              const value = event.target.value;
+                              await api.assignSlot(dayIndex, meal, value ? Number(value) : null, plan.week_start);
+                            })
+                          }
+                        >
+                          <option value="">Open</option>
+                          {recipes.map((recipe) => {
+                            const blocked = recipe.conflicts.length > 0 && recipe.id !== slot?.recipe_id;
+                            return (
+                              <option key={recipe.id} value={recipe.id} disabled={blocked}>
+                                {blocked ? `${recipe.title} (unavailable)` : recipe.title}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        {unavailable ? <em>{slot?.conflicts.join(", ")}</em> : null}
+                      </label>
+                    );
+                  })}
               </article>
               );
             })}
           </div>
-          <div className="history">
+          )}
+          <div className="history no-print">
             <p className="kicker">Meal plan history</p>
             {history.weeks.length ? (
               <>
@@ -604,7 +777,9 @@ export default function App() {
           recipes={recipes}
           pantry={pantry}
           busy={busy}
-          printMode={Boolean(printPreview)}
+          printMode={printPreview}
+          printRecipeId={printRecipeId}
+          onPrint={openPrintPreview}
           openInstructions={openInstructions}
           onToggleInstructions={(id) =>
             setOpenInstructions((current) => ({ ...current, [id]: !current[id] }))
@@ -631,6 +806,10 @@ export default function App() {
         <PantryPanel
           items={pantry}
           busy={busy}
+          grocery={grocery}
+          budget={household.weekly_budget}
+          printMode={printPreview}
+          onPrint={() => openPrintPreview()}
           onCreate={(payload) => run(async () => { await api.createPantry(payload); })}
           onUpdate={(id, payload) => run(async () => { await api.updatePantry(id, payload); })}
           onDelete={(item) =>
@@ -643,29 +822,41 @@ export default function App() {
             })
           }
           onCamera={openPhotoDialog}
-          onPrices={() =>
+          onPrices={(itemId) =>
             run(async () => {
-              setPantryPrices(await api.pantryPrices());
+              setPantryPrices(await api.pantryPrices(itemId));
+              setPantryPriceScope("item");
               setTab("Pantry");
             })
           }
+          onPriceAll={confirmPriceAllPantry}
           prices={pantryPrices}
         />
       ) : null}
 
       {showGrocery ? (
         <section className="panel print-section">
-          <div className="section-head">
+          <div className="section-head grocery-head">
             <div>
-              <p className="kicker">Grocery list grouped by aisle</p>
+              <div className="section-kicker-row">
+                <p className="kicker">
+                  Grocery list{" "}
+                  {grocery.week_start === (currentWeek || grocery.week_start)
+                    ? "for the current week"
+                    : `for future week ${grocery.week_start}`}
+                </p>
+                <PrintPreviewButton onClick={() => openPrintPreview()} />
+              </div>
             </div>
             <div>
-              <p className="muted">Built from the saved week, minus pantry counts, after dietary toggles.</p>
-              {aiEnabled ? (
-                <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
-              ) : null}
+              <p className="muted">
+                Grouped by aisle. Built from the week of {grocery.week_start}, minus pantry counts, after
+                dietary toggles.
+              </p>
+              <p className="muted">Approximate grocery total: ${grocery.estimated_total.toFixed(2)}</p>
             </div>
           </div>
+          <GroceryBudgetWarning grocery={grocery} budget={household.weekly_budget} />
           {grocery.skipped_meals.length ? (
             <p className="notice">Skipped for current toggles: {grocery.skipped_meals.join("; ")}</p>
           ) : null}
@@ -673,20 +864,34 @@ export default function App() {
             {grocery.aisles.map((group) => (
               <article key={group.aisle} className="aisle-card">
                 <h3>{group.aisle}</h3>
-                <ul>
-                  {group.items.map((item) => (
-                    <li key={`${item.name}-${item.unit}`}>
-                      <strong>
-                        {item.quantity} {item.unit}
-                      </strong>{" "}
-                      {item.name}
-                      <span>{item.from_recipes.join(", ")}</span>
-                      {aiEnabled ? (
-                        <span>Approximate cost: ${item.estimated_cost.toFixed(2)}</span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
+                {printPreview ? (
+                  <table className="grocery-print-table">
+                    <tbody>
+                      {group.items.map((item) => (
+                        <tr key={`${item.name}-${item.unit}`}>
+                          <td>
+                            {item.quantity} {item.unit} {item.name}
+                          </td>
+                          <td className="grocery-print-recipes">{item.from_recipes.join(", ")}</td>
+                          <td>~${item.estimated_cost.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <ul>
+                    {group.items.map((item) => (
+                      <li key={`${item.name}-${item.unit}`}>
+                        <strong>
+                          {item.quantity} {item.unit}
+                        </strong>{" "}
+                        {item.name}
+                        <span>{item.from_recipes.join(", ")}</span>
+                        <span>~${item.estimated_cost.toFixed(2)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </article>
             ))}
           </div>
@@ -717,7 +922,6 @@ export default function App() {
 
           <article className="ai-block">
             <p className="kicker">Recipe import</p>
-            <h3>Import a recipe from a URL</h3>
             <p className="muted">
               Foundry reads a public recipe page and saves a structured recipe. This stays unavailable
               while AI is off.
@@ -751,59 +955,121 @@ export default function App() {
 
           <article className="ai-block">
             <p className="kicker">Meal suggestions</p>
-            <h3>Suggest budget-friendly meals</h3>
             <p className="muted">
-              With AI on, Foundry suggests meals from the catalog and pantry. With AI off, the planner
-              falls back to the lowest-cost catalog recipes that match the current toggles.
+              With AI on, Foundry suggests meals from the web and from your recipe catalog that match
+              the options below. With AI off, the planner suggests recipes from the recipe catalog
+              alone that match the options below.
             </p>
-            <button
-              className="btn"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  setSuggestions(await api.suggestMeals());
-                })
-              }
-            >
-              <FaIcon name="fa-lightbulb" />
-              Suggest budget-friendly meals
-            </button>
-            {suggestions ? (
+            <div className="suggest-actions">
+              {SUGGESTION_BUTTONS.map((item) => (
+                <button
+                  key={item.style}
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      setSuggestions(await api.suggestMeals(item.style, aiEnabled));
+                      setSuggestionsOpen(true);
+                    })
+                  }
+                >
+                  <FaIcon name={item.icon} />
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {suggestions && suggestionsOpen ? (
               <div className="suggest-list">
-                <p className="kicker">
-                  Source: {suggestions.source} · budget ${suggestions.budget.toFixed(0)}
-                </p>
-                {suggestions.suggestions.map((item) => (
-                  <article key={item.title} className="suggest-card">
-                    <h3>{item.title}</h3>
-                    <p>
-                      ${item.estimated_cost.toFixed(2)} · {item.reason}
-                    </p>
-                  </article>
-                ))}
+                <div className="suggest-list-head">
+                  <p className="kicker">
+                    Source: {suggestions.source} · budget ${suggestions.budget.toFixed(0)}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setSuggestionsOpen(false)}
+                  >
+                    <FaIcon name="fa-chevron-up" />
+                    Hide suggestions
+                  </button>
+                </div>
+                {suggestions.suggestions.map((item) => {
+                  const catalogRecipe = catalogRecipeForSuggestion(item, recipes);
+                  return (
+                    <article key={item.title} className="suggest-card">
+                      <h3>{item.title}</h3>
+                      <p>
+                        ${item.estimated_cost.toFixed(2)} · {item.reason}
+                        {item.source_url ? ` · ${item.source_url}` : ""}
+                      </p>
+                      {catalogRecipe ? (
+                        <p className="catalog-flag">
+                          <FaIcon name="fa-book" />
+                          In recipe catalog
+                        </p>
+                      ) : (
+                        <button
+                          className="btn"
+                          disabled={busy}
+                          onClick={() =>
+                            run(async () => {
+                              if (item.source_url && aiEnabled) {
+                                await api.importRecipe(item.source_url);
+                              } else {
+                                await api.createRecipe({
+                                  title: item.title,
+                                  description: item.reason,
+                                  servings: 4,
+                                  prep_minutes: 15,
+                                  cook_minutes: 20,
+                                  estimated_cost: item.estimated_cost,
+                                  tags: [],
+                                  allergens: [],
+                                  source_url: item.source_url ?? null,
+                                  instructions: "",
+                                  ingredients: [
+                                    {
+                                      name: item.title,
+                                      quantity: 1,
+                                      unit: "count",
+                                      aisle: "Other",
+                                      allergens: [],
+                                      vegetarian: true,
+                                    },
+                                  ],
+                                });
+                              }
+                            })
+                          }
+                        >
+                          <FaIcon name="fa-plus" />
+                          Add to catalog
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             ) : null}
           </article>
 
           <article className="ai-block photo-scan" id="pantry-scan">
             <p className="kicker">Pantry photo scan</p>
-            <h3>Take or upload a pantry photo</h3>
             <p className="muted">
               Choose the camera or a file, preview the photo, then scan it. Foundry proposes editable
               pantry fields. This stays off until Foundry is configured and AI is on.
             </p>
             <button className="btn" disabled={!aiEnabled} onClick={openPhotoDialog}>
               <FaIcon name="fa-camera" />
-              Take / Upload Photo
+              Take / upload photo
             </button>
           </article>
 
           <article className="ai-block">
-            <p className="kicker">Nearby grocery store</p>
-            <h3>Look up a store and price pantry items</h3>
+            <p className="kicker">Store selection and pricing</p>
             <p className="muted">
-              Search for a nearby grocery store, save it as the household preference, then request
-              approximate prices for the items currently in the pantry.
+              Search for a nearby grocery store, save it as the household preference, then set
+              approximate prices on the items currently in the pantry.
             </p>
             <form
               className="stack"
@@ -862,27 +1128,20 @@ export default function App() {
             <button
               className="btn"
               disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  setPantryPrices(await api.pantryPrices());
-                })
-              }
+              onClick={confirmPriceAllPantry}
             >
               <FaIcon name="fa-tags" />
               Price pantry items
             </button>
-            {pantryPrices ? (
+            {pantryPrices && pantryPriceScope === "all" ? (
               <div className="scan-results">
                 <p className="muted">
-                  Approximate pantry total at {pantryPrices.store_name}: ${pantryPrices.estimated_total.toFixed(2)}
+                  Approximate pantry total at {pantryPrices.store_name}
+                  {pantryPrices.store_location ? ` · ${pantryPrices.store_location}` : ""}: $
+                  {pantryPrices.estimated_total.toFixed(2)}
                 </p>
-                <ul>
-                  {pantryPrices.items.map((item) => (
-                    <li key={`${item.name}-${item.unit}`}>
-                      {item.quantity} {item.unit} {item.name}: ${item.estimated_price.toFixed(2)}
-                    </li>
-                  ))}
-                </ul>
+                <PantryPriceTable prices={pantryPrices} />
+                <GroceryBudgetWarning grocery={grocery} budget={household.weekly_budget} />
               </div>
             ) : null}
           </article>
@@ -892,7 +1151,7 @@ export default function App() {
       {cameraHelp ? (
         <div className="modal-backdrop no-print" role="presentation">
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="camera-help-title">
-            <h2 id="camera-help-title">Take / Upload Photo</h2>
+            <h2 id="camera-help-title">Take / upload photo</h2>
             <p>
               Use this to photograph pantry shelves or upload a picture. Foundry reads the photo and
               proposes editable pantry fields. You review them before placing anything in the pantry.
@@ -926,7 +1185,7 @@ export default function App() {
       {photoDialog !== "closed" ? (
         <div className="modal-backdrop no-print" role="presentation">
           <div className="modal photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photo-dialog-title">
-            <h2 id="photo-dialog-title">Take / Upload Photo</h2>
+            <h2 id="photo-dialog-title">Take / upload photo</h2>
             {photoDialog === "choose" ? (
               <>
                 <p>Take a photo with the camera or webcam, or upload a photo from the file system.</p>
@@ -1027,6 +1286,7 @@ export default function App() {
                               quantity: item.quantity,
                               unit: item.unit,
                               aisle: item.aisle,
+                              price: 0,
                             });
                           }
                           closePhotoDialog();
@@ -1063,12 +1323,15 @@ export default function App() {
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
-                    await confirm.action();
-                    setConfirm(null);
+                    try {
+                      await confirm.action();
+                    } finally {
+                      setConfirm(null);
+                    }
                   })
                 }
               >
-                Confirm removal
+                {confirm.confirmLabel || "Confirm removal"}
               </button>
             </div>
           </div>
@@ -1083,8 +1346,10 @@ function RecipesPanel({
   pantry,
   busy,
   printMode,
+  printRecipeId,
   openInstructions,
   onToggleInstructions,
+  onPrint,
   onSave,
   onDelete,
 }: {
@@ -1092,8 +1357,10 @@ function RecipesPanel({
   pantry: PantryItem[];
   busy: boolean;
   printMode: boolean;
+  printRecipeId: number | null;
   openInstructions: Record<number, boolean>;
   onToggleInstructions: (id: number) => void;
+  onPrint: (recipeId?: number | null) => void;
   onSave: (id: number | null, payload: RecipeDraft) => void;
   onDelete: (recipe: Recipe) => void;
 }) {
@@ -1103,6 +1370,7 @@ function RecipesPanel({
   const [query, setQuery] = useState("");
   const [fromPantry, setFromPantry] = useState<Record<number, boolean>>({});
   const visibleRecipes = recipes.filter((recipe) => {
+    if (printMode) return printRecipeId == null || recipe.id === printRecipeId;
     const needle = query.trim().toLowerCase();
     if (!needle) return true;
     return (
@@ -1160,9 +1428,12 @@ function RecipesPanel({
 
   return (
     <section className="panel print-section">
-      <div className="section-head">
+      <div className={printMode && printRecipeId != null ? "section-head no-print" : "section-head"}>
         <div>
-          <p className="kicker">Recipe Catalog</p>
+          <div className="section-kicker-row">
+            <p className="kicker">Recipe Catalog</p>
+            <PrintPreviewButton onClick={() => onPrint()} />
+          </div>
         </div>
         {open ? (
           <div className="top-actions no-print">
@@ -1285,18 +1556,7 @@ function RecipesPanel({
             ))}
           </div>
           <div className="ingredient-editor">
-            <div className="section-head">
-              <h3>Ingredients</h3>
-              <button
-                type="button"
-                className="btn icon-btn"
-                onClick={() => setDraft({ ...draft, ingredients: [...draft.ingredients, emptyIngredient()] })}
-                aria-label="Add ingredient"
-                title="Add ingredient"
-              >
-                <FaIcon name="fa-plus" />
-              </button>
-            </div>
+            <h3>Ingredients</h3>
             {draft.ingredients.map((item, index) => (
               <div key={index} className="ingredient-block">
                 <label className="check">
@@ -1374,21 +1634,34 @@ function RecipesPanel({
                   />
                   Veg
                 </label>
-                <button
-                  type="button"
-                  className="btn icon-btn"
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      ingredients: draft.ingredients.filter((_, itemIndex) => itemIndex !== index),
-                    })
-                  }
-                  disabled={draft.ingredients.length === 1}
-                  aria-label="Remove ingredient"
-                  title="Remove ingredient"
-                >
-                  <FaIcon name="fa-trash-can" />
-                </button>
+                <div className="ingredient-actions">
+                  <button
+                    type="button"
+                    className="btn icon-btn"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        ingredients: draft.ingredients.filter((_, itemIndex) => itemIndex !== index),
+                      })
+                    }
+                    disabled={draft.ingredients.length === 1}
+                    aria-label="Remove ingredient"
+                    title="Remove ingredient"
+                  >
+                    <FaIcon name="fa-trash-can" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn icon-btn"
+                    onClick={() =>
+                      setDraft({ ...draft, ingredients: [...draft.ingredients, emptyIngredient()] })
+                    }
+                    aria-label="Add ingredient"
+                    title="Add ingredient"
+                  >
+                    <FaIcon name="fa-plus" />
+                  </button>
+                </div>
               </div>
               </div>
             ))}
@@ -1396,14 +1669,16 @@ function RecipesPanel({
         </form>
       ) : null}
 
-      <label className="recipe-search no-print">
-        Search recipes
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Title, description, or ingredient"
-        />
-      </label>
+      {printMode ? null : (
+        <label className="recipe-search no-print">
+          Search recipes
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Title, description, or ingredient"
+          />
+        </label>
+      )}
 
       <div className="recipe-grid">
         {visibleRecipes.map((recipe) => (
@@ -1412,8 +1687,11 @@ function RecipesPanel({
             className={recipe.conflicts.length ? "recipe-card unavailable" : "recipe-card"}
           >
             <header>
-              <h3>{recipe.title}</h3>
               <div className="recipe-actions no-print">
+                <PrintPreviewButton
+                  onClick={() => onPrint(recipe.id)}
+                  label={`Print preview for ${recipe.title}`}
+                />
                 <button
                   className="btn icon-btn"
                   onClick={() => startEdit(recipe)}
@@ -1431,6 +1709,7 @@ function RecipesPanel({
                   <FaIcon name="fa-trash-can" />
                 </button>
               </div>
+              <h3>{recipe.title}</h3>
             </header>
             <p>{recipe.description || "Household recipe"}</p>
             <p className="muted">
@@ -1460,12 +1739,22 @@ function RecipesPanel({
               ))}
             </ul>
             <button
-              className="btn no-print"
+              className="btn icon-btn no-print"
               onClick={() => onToggleInstructions(recipe.id)}
+              aria-label={
+                openInstructions[recipe.id] ? "Hide preparation instructions" : "Preparation instructions"
+              }
+              title={
+                openInstructions[recipe.id] ? "Hide preparation instructions" : "Preparation instructions"
+              }
             >
-              {openInstructions[recipe.id] ? "Hide preparation instructions" : "Preparation instructions"}
+              <FaIcon name="fa-list-ol" />
             </button>
-            {printMode || openInstructions[recipe.id] ? (
+            {printMode ? (
+              <p className="recipe-print-instructions">
+                {recipe.instructions || "No preparation instructions yet."}
+              </p>
+            ) : openInstructions[recipe.id] ? (
               <div className="instructions">
                 <strong>Preparation instructions</strong>
                 <p>{recipe.instructions || "No preparation instructions yet."}</p>
@@ -1481,107 +1770,175 @@ function RecipesPanel({
 function PantryPanel({
   items,
   busy,
+  grocery,
+  budget,
+  printMode,
+  onPrint,
   onCreate,
   onUpdate,
   onDelete,
   onCamera,
   onPrices,
+  onPriceAll,
   prices,
 }: {
   items: PantryItem[];
   busy: boolean;
+  grocery: GroceryList;
+  budget: number;
+  printMode: boolean;
+  onPrint: () => void;
   onCreate: (payload: Omit<PantryItem, "id">) => void;
   onUpdate: (id: number, payload: Omit<PantryItem, "id">) => void;
   onDelete: (item: PantryItem) => void;
   onCamera: () => void;
-  onPrices: () => void;
+  onPrices: (itemId: number) => void;
+  onPriceAll: () => void;
   prices: PantryPrices | null;
 }) {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState("count");
   const [aisle, setAisle] = useState("Pantry");
+  const [price, setPrice] = useState(0);
+  const [adding, setAdding] = useState(false);
+
+  function resetDraft() {
+    setName("");
+    setQuantity(1);
+    setUnit("count");
+    setAisle("Pantry");
+    setPrice(0);
+    setAdding(false);
+  }
 
   return (
     <section className="panel print-section">
       <div className="section-head">
         <div>
-          <p className="kicker">Pantry items on hand</p>
+          <div className="section-kicker-row">
+            <p className="kicker">Pantry items on hand</p>
+            <PrintPreviewButton onClick={onPrint} />
+          </div>
+          {printMode ? null : (
+            <p className="muted pantry-note">Grocery quantities decrease when the pantry already contains an item.</p>
+          )}
         </div>
-        <p className="muted">Grocery quantities decrease when the pantry already contains an item.</p>
+        <div className="pantry-actions no-print">
+          {adding ? (
+            <>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={resetDraft}
+                aria-label="Cancel"
+                title="Cancel"
+              >
+                <FaIcon name="fa-xmark" />
+              </button>
+              <button
+                type="submit"
+                form="pantry-form"
+                className="btn icon-btn"
+                disabled={busy}
+                aria-label="Save item"
+                title="Save item"
+              >
+                <FaIcon name="fa-floppy-disk" />
+              </button>
+              <button
+                type="button"
+                className="btn icon-btn pantry-camera"
+                onClick={onCamera}
+                aria-label="Take or upload a pantry photo"
+                title="Take / upload photo"
+              >
+                <FaIcon name="fa-camera" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => setAdding(true)}
+                aria-label="Add item"
+                title="Add item"
+              >
+                <FaIcon name="fa-plus" />
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={onPriceAll}
+                disabled={busy}
+                aria-label="Price all pantry items"
+                title="Price all pantry items"
+              >
+                <FaIcon name="fa-tags" />
+                Price all
+              </button>
+            </>
+          )}
+        </div>
       </div>
-      <form
-        className="pantry-form no-print"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onCreate({ name, quantity, unit, aisle });
-          setName("");
-        }}
-      >
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Item" required />
-        <input
-          type="number"
-          min={0}
-          step={0.5}
-          value={quantity}
-          onChange={(event) => setQuantity(Number(event.target.value))}
-        />
-        <input value={unit} onChange={(event) => setUnit(event.target.value)} />
-        <select value={aisle} onChange={(event) => setAisle(event.target.value)}>
-          {AISLES.map((item) => (
-            <option key={item}>{item}</option>
-          ))}
-        </select>
-        <button
-          className="btn icon-btn"
-          disabled={busy}
-          aria-label="Add item"
-          title="Add item"
+      {adding ? (
+        <form
+          id="pantry-form"
+          className="pantry-form no-print"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onCreate({ name, quantity, unit, aisle, price });
+            resetDraft();
+          }}
         >
-          <FaIcon name="fa-plus" />
-        </button>
-        <button
-          type="button"
-          className="btn icon-btn pantry-camera"
-          onClick={onCamera}
-          aria-label="Take or upload a pantry photo"
-          title="Take / Upload Photo"
-        >
-          <FaIcon name="fa-camera" />
-        </button>
-        <button
-          type="button"
-          className="btn icon-btn"
-          onClick={onPrices}
-          disabled={busy}
-          aria-label="Price pantry items at the preferred grocery store"
-          title="Price pantry items"
-        >
-          <FaIcon name="fa-tags" />
-        </button>
-      </form>
-      {prices ? (
+          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Item" required />
+          <input
+            type="number"
+            min={0}
+            step={0.5}
+            value={quantity}
+            onChange={(event) => setQuantity(Number(event.target.value))}
+          />
+          <input value={unit} onChange={(event) => setUnit(event.target.value)} />
+          <input
+            type="number"
+            min={0}
+            step={0.01}
+            value={price}
+            aria-label="Price"
+            onChange={(event) => setPrice(Number(event.target.value))}
+          />
+          <select value={aisle} onChange={(event) => setAisle(event.target.value)}>
+            {AISLES.map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+        </form>
+      ) : null}
+      {prices && !printMode ? (
         <div className="scan-results">
           <p className="muted">
-            Approximate pantry total at {prices.store_name}
-            {prices.store_location ? ` · ${prices.store_location}` : ""}: ${prices.estimated_total.toFixed(2)}
+            {prices.items.length === 1
+              ? `Approximate price at ${prices.store_name}${
+                  prices.store_location ? ` · ${prices.store_location}` : ""
+                }: $${prices.estimated_total.toFixed(2)}`
+              : `Approximate pantry total at ${prices.store_name}${
+                  prices.store_location ? ` · ${prices.store_location}` : ""
+                }: $${prices.estimated_total.toFixed(2)}`}
           </p>
-          <ul>
-            {prices.items.map((item) => (
-              <li key={`${item.name}-${item.unit}`}>
-                {item.quantity} {item.unit} {item.name}: ${item.estimated_price.toFixed(2)}
-              </li>
-            ))}
-          </ul>
+          <PantryPriceTable prices={prices} />
+          <GroceryBudgetWarning grocery={grocery} budget={budget} />
         </div>
       ) : null}
 
       <div className="table-wrap">
-        <table>
+        <table className="pantry-table">
           <thead>
             <tr>
               <th>Item</th>
               <th>Qty</th>
+              <th>Price</th>
               <th>Aisle</th>
               <th className="no-print"></th>
             </tr>
@@ -1606,16 +1963,43 @@ function PantryPanel({
                   </span>
                   <span className="no-print"> {item.unit}</span>
                 </td>
+                <td>
+                  <span className="no-print">$</span>
+                  <input
+                    className="no-print price-input"
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={item.price}
+                    aria-label={`Price for ${item.name}`}
+                    onChange={(event) =>
+                      onUpdate(item.id, { ...item, price: Number(event.target.value) })
+                    }
+                  />
+                  <span className="print-only">${item.price.toFixed(2)}</span>
+                </td>
                 <td>{item.aisle}</td>
                 <td className="no-print">
-                  <button
-                    className="btn icon-btn"
-                    onClick={() => onDelete(item)}
-                    aria-label={`Remove ${item.name}`}
-                    title="Remove"
-                  >
-                    <FaIcon name="fa-trash-can" />
-                  </button>
+                  <div className="pantry-actions">
+                    <button
+                      type="button"
+                      className="btn icon-btn"
+                      onClick={() => onPrices(item.id)}
+                      disabled={busy}
+                      aria-label={`Price ${item.name}`}
+                      title={`Price ${item.name}`}
+                    >
+                      <FaIcon name="fa-tags" />
+                    </button>
+                    <button
+                      className="btn icon-btn"
+                      onClick={() => onDelete(item)}
+                      aria-label={`Remove ${item.name}`}
+                      title="Remove"
+                    >
+                      <FaIcon name="fa-trash-can" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

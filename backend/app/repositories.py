@@ -7,6 +7,7 @@ SQLite later without changing planner behavior.
 from datetime import date, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Household, MealPlan, MealSlot, PantryItem, Recipe, RecipeIngredient
@@ -19,6 +20,10 @@ HISTORY_WEEKS_KEPT = 5
 def monday_of(day: date | None = None) -> date:
     current = day or date.today()
     return current - timedelta(days=current.weekday())
+
+
+def normalize_week_start(week_start: date | None = None) -> date:
+    return monday_of(week_start)
 
 
 def get_household_by_slug(db: Session, slug: str) -> Household | None:
@@ -125,7 +130,10 @@ def create_pantry_item(db: Session, household_id: int, payload: PantryItemIn) ->
 
 
 def update_pantry_item(db: Session, item: PantryItem, payload: PantryItemIn) -> PantryItem:
-    for key, value in payload.model_dump().items():
+    data = payload.model_dump()
+    if data["quantity"] != item.quantity and item.quantity > 0 and data["price"] == item.price:
+        data["price"] = round(item.price * data["quantity"] / item.quantity, 2)
+    for key, value in data.items():
         setattr(item, key, value)
     db.commit()
     db.refresh(item)
@@ -188,22 +196,34 @@ def list_meal_plan_history(db: Session, household_id: int, before: date | None =
     return list(db.scalars(stmt))
 
 
-def get_or_create_meal_plan(db: Session, household_id: int, week_start: date | None = None) -> MealPlan:
-    start = week_start or monday_of()
-    plan = db.scalar(
+def _load_plan_for_week(db: Session, household_id: int, week_start: date) -> MealPlan | None:
+    return db.scalar(
         select(MealPlan)
-        .where(MealPlan.household_id == household_id, MealPlan.week_start == start)
+        .where(MealPlan.household_id == household_id, MealPlan.week_start == week_start)
         .options(selectinload(MealPlan.slots).selectinload(MealSlot.recipe).selectinload(Recipe.ingredients))
     )
+
+
+def get_or_create_meal_plan(db: Session, household_id: int, week_start: date | None = None) -> MealPlan:
+    start = week_start or monday_of()
+    plan = _load_plan_for_week(db, household_id, start)
     if plan:
         _ensure_slots(db, plan)
         return _reload_plan(db, plan.id)
 
     plan = MealPlan(household_id=household_id, week_start=start)
     db.add(plan)
-    db.flush()
-    _ensure_slots(db, plan)
-    db.commit()
+    try:
+        db.flush()
+        _ensure_slots(db, plan)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        plan = _load_plan_for_week(db, household_id, start)
+        if plan is None:
+            raise
+        _ensure_slots(db, plan)
+        db.commit()
     return _reload_plan(db, plan.id)
 
 

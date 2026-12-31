@@ -74,6 +74,11 @@ def ensure_schema() -> None:
                 connection.execute(
                     text("ALTER TABLE households ADD COLUMN preferred_store_location VARCHAR(160) DEFAULT ''")
                 )
+    if "pantry_items" in inspector.get_table_names():
+        pantry_columns = {column["name"] for column in inspector.get_columns("pantry_items")}
+        if "price" not in pantry_columns:
+            with engine.begin() as connection:
+                connection.execute(text("ALTER TABLE pantry_items ADD COLUMN price FLOAT DEFAULT 0"))
 
 
 def get_db() -> Generator[Session, None, None]:

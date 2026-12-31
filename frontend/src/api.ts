@@ -49,7 +49,10 @@ export const api = {
     request<Household>("/api/household/store", { method: "PATCH", body: JSON.stringify(payload) }),
   lookupStores: (query: string) =>
     request<GroceryStore[]>(`/api/grocery-stores?q=${encodeURIComponent(query)}`),
-  pantryPrices: () => request<PantryPrices>("/api/pantry/prices"),
+  pantryPrices: (itemId?: number) =>
+    request<PantryPrices>(itemId ? `/api/pantry/prices?item_id=${itemId}` : "/api/pantry/prices", {
+      method: "POST",
+    }),
   recipes: () => request<Recipe[]>("/api/recipes"),
   createRecipe: (payload: RecipeDraft) =>
     request<Recipe>("/api/recipes", { method: "POST", body: JSON.stringify(payload) }),
@@ -62,17 +65,25 @@ export const api = {
   updatePantry: (id: number, payload: Omit<PantryItem, "id">) =>
     request<PantryItem>(`/api/pantry/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deletePantry: (id: number) => request<void>(`/api/pantry/${id}`, { method: "DELETE" }),
-  mealPlan: () => request<MealPlan>("/api/meal-plan"),
+  mealPlan: (weekStart?: string) =>
+    request<MealPlan>(weekStart ? `/api/meal-plan?week_start=${encodeURIComponent(weekStart)}` : "/api/meal-plan"),
   mealPlanHistory: () => request<MealPlanHistory>("/api/meal-plan/history"),
-  assignSlot: (day_of_week: number, meal_type: string, recipe_id: number | null) =>
+  assignSlot: (day_of_week: number, meal_type: string, recipe_id: number | null, week_start?: string) =>
     request<MealPlan>("/api/meal-plan/slots", {
       method: "PUT",
-      body: JSON.stringify({ day_of_week, meal_type, recipe_id }),
+      body: JSON.stringify({ day_of_week, meal_type, recipe_id, week_start }),
     }),
-  grocery: () => request<GroceryList>("/api/grocery-list"),
+  grocery: (weekStart?: string) =>
+    request<GroceryList>(
+      weekStart ? `/api/grocery-list?week_start=${encodeURIComponent(weekStart)}` : "/api/grocery-list",
+    ),
   importRecipe: (url: string) =>
     request<Recipe>("/api/ai/import-recipe", { method: "POST", body: JSON.stringify({ url }) }),
-  suggestMeals: () => request<MealSuggestions>("/api/ai/suggest-meals", { method: "POST" }),
+  suggestMeals: (style: string, useAi: boolean) =>
+    request<MealSuggestions>("/api/ai/suggest-meals", {
+      method: "POST",
+      body: JSON.stringify({ style, use_ai: useAi }),
+    }),
   scanPantry: (photo: File) => {
     const body = new FormData();
     body.append("photo", photo);

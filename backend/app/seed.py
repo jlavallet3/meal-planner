@@ -36,7 +36,7 @@ DEMO_RECIPES = [
         "prep_minutes": 15,
         "cook_minutes": 25,
         "estimated_cost": 16.5,
-        "tags": ["weeknight"],
+        "tags": ["weeknight", "elegant"],
         "allergens": ["fish"],
         "ingredients": [
             ("salmon fillets", 4, "count", "Meat & Seafood", [], False),
@@ -53,7 +53,7 @@ DEMO_RECIPES = [
         "prep_minutes": 15,
         "cook_minutes": 35,
         "estimated_cost": 12.0,
-        "tags": ["batch"],
+        "tags": ["batch", "kid-friendly"],
         "allergens": [],
         "ingredients": [
             ("ground turkey", 1.5, "lb", "Meat & Seafood", [], False),
@@ -87,7 +87,7 @@ DEMO_RECIPES = [
         "prep_minutes": 15,
         "cook_minutes": 15,
         "estimated_cost": 9.0,
-        "tags": ["vegetarian"],
+        "tags": ["vegetarian", "kid-friendly"],
         "allergens": ["gluten"],
         "ingredients": [
             ("corn tortillas", 8, "count", "Bakery", [], True),
@@ -172,7 +172,7 @@ DEMO_RECIPES = [
         "prep_minutes": 10,
         "cook_minutes": 15,
         "estimated_cost": 4.5,
-        "tags": ["vegetarian", "breakfast"],
+        "tags": ["vegetarian", "breakfast", "kid-friendly"],
         "allergens": ["dairy", "gluten"],
         "ingredients": [
             ("flour", 1.5, "cup", "Pantry", ["gluten"], True),
@@ -189,7 +189,7 @@ DEMO_RECIPES = [
         "prep_minutes": 10,
         "cook_minutes": 25,
         "estimated_cost": 7.0,
-        "tags": ["vegetarian"],
+        "tags": ["vegetarian", "elegant"],
         "allergens": ["dairy"],
         "ingredients": [
             ("crushed tomatoes", 2, "can", "Pantry", [], True),
@@ -197,6 +197,23 @@ DEMO_RECIPES = [
             ("vegetable broth", 2, "cup", "Pantry", [], True),
             ("cream", 0.5, "cup", "Dairy", ["dairy"], True),
             ("basil", 1, "bunch", "Produce", [], True),
+        ],
+    },
+    {
+        "title": "Citrus herb roast chicken",
+        "description": "A festive roast with citrus, herbs, and potatoes.",
+        "servings": 6,
+        "prep_minutes": 20,
+        "cook_minutes": 70,
+        "estimated_cost": 18.0,
+        "tags": ["festive", "elegant"],
+        "allergens": [],
+        "ingredients": [
+            ("whole chicken", 1, "count", "Meat & Seafood", [], False),
+            ("baby potatoes", 2, "lb", "Produce", [], True),
+            ("lemon", 2, "count", "Produce", [], True),
+            ("rosemary", 1, "bunch", "Produce", [], True),
+            ("olive oil", 2, "tbsp", "Pantry", [], True),
         ],
     },
 ]
@@ -223,6 +240,7 @@ RECIPE_INSTRUCTIONS = {
     "Black bean soup": "Simmer onion, carrot, beans, broth, and cumin for 25 minutes. Mash a few beans to thicken.",
     "Banana pancakes": "Whisk flour, milk, and egg, fold in banana, and cook in butter until golden on both sides.",
     "Tomato basil soup": "Simmer tomatoes, onion, and broth, blend until smooth, then stir in cream and basil.",
+    "Citrus herb roast chicken": "Heat the oven to 400°F. Rub the chicken with olive oil, lemon, and rosemary, surround it with potatoes, and roast until the juices run clear.",
 }
 
 DEMO_WEEK = {
@@ -367,6 +385,7 @@ def seed_demo_kitchen(db: Session, week_start: date | None = None) -> Household:
                 quantity=quantity,
                 unit=unit,
                 aisle=aisle,
+                price=0.0,
             )
         )
 
