@@ -877,7 +877,7 @@ export default function App() {
                         </strong>{" "}
                         {item.name}
                         <span>{item.from_recipes.join(", ")}</span>
-                        <span>Approximate cost: ${item.estimated_cost.toFixed(2)}</span>
+                        <span>~${item.estimated_cost.toFixed(2)}</span>
                       </li>
                     ))}
                   </ul>
