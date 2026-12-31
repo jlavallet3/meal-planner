@@ -411,12 +411,13 @@ select {
 }
 
 .recipe-card header {
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 0.35rem;
 }
 
 .recipe-card header h3 {
-  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
 }
 
@@ -424,9 +425,10 @@ select {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
+  justify-content: flex-end;
   gap: 0.18rem;
   align-items: center;
-  flex: 0 0 auto;
+  width: 100%;
 }
 
 .recipe-actions .icon-btn {
@@ -926,8 +928,9 @@ td input {
 }
 
 .recipe-card header {
+  flex-direction: column;
+  align-items: stretch;
   gap: 0.35rem;
-  align-items: center;
 }
 
 .section-head > div:first-child {
@@ -1116,8 +1119,8 @@ td {
   }
 
   .recipe-card header {
-    flex-direction: row;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .scan-edit-row {

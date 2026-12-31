@@ -1687,7 +1687,6 @@ function RecipesPanel({
             className={recipe.conflicts.length ? "recipe-card unavailable" : "recipe-card"}
           >
             <header>
-              <h3>{recipe.title}</h3>
               <div className="recipe-actions no-print">
                 <PrintPreviewButton
                   onClick={() => onPrint(recipe.id)}
@@ -1710,6 +1709,7 @@ function RecipesPanel({
                   <FaIcon name="fa-trash-can" />
                 </button>
               </div>
+              <h3>{recipe.title}</h3>
             </header>
             <p>{recipe.description || "Household recipe"}</p>
             <p className="muted">
