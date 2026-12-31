@@ -540,6 +540,14 @@ select {
   gap: 0.7rem;
 }
 
+.pantry-note {
+  margin: 0 0 1.35rem;
+}
+
+.print-preview-mode .pantry-table {
+  margin-top: 1.15rem;
+}
+
 .history-card,
 .instructions {
   border: 1px solid var(--line);
@@ -1132,13 +1140,17 @@ td {
     color-scheme: light;
   }
 
+  html,
   body {
+    min-height: 0;
+    height: auto;
     background: white;
     color: #17191e;
   }
 
   .app {
     width: 100%;
+    min-height: 0;
     padding: 0;
   }
 
@@ -1213,9 +1225,13 @@ td {
     box-shadow: none;
     background: white;
     color: #17191e;
-    break-inside: avoid;
+    break-inside: auto;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  .print-section {
+    margin-bottom: 0;
   }
 
   .muted,

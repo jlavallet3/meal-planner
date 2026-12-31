@@ -1805,7 +1805,7 @@ function PantryPanel({
             <PrintPreviewButton onClick={onPrint} />
           </div>
           {printMode ? null : (
-            <p className="muted">Grocery quantities decrease when the pantry already contains an item.</p>
+            <p className="muted pantry-note">Grocery quantities decrease when the pantry already contains an item.</p>
           )}
         </div>
         <div className="pantry-actions no-print">
